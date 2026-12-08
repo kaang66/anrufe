@@ -1,122 +1,134 @@
+**English** · [Deutsch](README.de.md)
+
 # Anrufe
 
-Ein kleines Werkzeug für Kaltakquise am Telefon. Das Handy zeigt die Liste des Tages und ruft
-mit einem Tipp an, der Mac zeigt dabei Leitfaden und Antworten auf Einwände. Nach dem Auflegen
-sprichst du ins Mac-Mikrofon, was war; das Diktat wird auf dem Mac mitgeschrieben und zum Lead
-gespeichert.
+A small tool for cold calling. Your phone shows today's list and dials with one tap, while
+the Mac shows your call script and answers to objections. After you hang up, you say into the
+Mac's microphone what happened; the dictation is transcribed on the Mac and saved to the lead.
 
-https://github.com/user-attachments/assets/520c11c0-ba36-42e6-8264-3cf83f801a71
+<!-- VIDEO-EN -->
 
-*Erklärvideo, 38 Sekunden. Die Sprecherstimme ist KI-generiert.*
+*Explainer video. The narrator voice is AI-generated.*
 
-<img src="docs/schreibtisch.png" alt="Schreibtisch am Mac: nächster Anruf, Einwand-Karten, Liste" width="68%"> <img src="docs/handy.png" alt="Anrufliste auf dem Handy" width="24%">
+<img src="docs/schreibtisch.png" alt="Desk view on the Mac: next call, objection cards, list" width="68%"> <img src="docs/handy.png" alt="Call list on the phone" width="24%">
 
-*Mit den erfundenen Beispiel-Leads aus `beispiel/leads.csv`.*
+*With the made-up example leads from `beispiel/leads.csv`.*
 
-## Was du brauchst
+## Works in any language
 
-- Einen Mac mit **macOS 26** (für die Spracherkennung auf dem Gerät; ohne sie geht alles außer dem Diktat)
-- Ein Handy im selben WLAN, egal welches
-- Python 3 vom System oder aus Homebrew
-- Die Xcode-Kommandozeilenwerkzeuge (`xcode-select --install`), um das Mikrofon-Programm und die App zu bauen
-- Optional: eine KI-Kommandozeile wie `claude` oder `codex`, die Diktate glättet und WhatsApp-Entwürfe schreibt
-- Optional: [`uv`](https://docs.astral.sh/uv/), damit Terminal und Seite einen QR-Code zeigen (die App kann das auch ohne)
+Everything ships in English. If you call in another language, tell your AI agent during setup:
+it translates the call script, the objection cards and the interface, and sets your language and
+country calling code (see [`AGENTS.md`](AGENTS.md)).
 
-Windows und Linux werden nicht unterstützt.
+## What you need
 
-## Schnellstart
+- A Mac with **macOS 26** (for on-device speech recognition; without it, everything except dictation works)
+- A phone on the same Wi-Fi, any kind
+- Python 3 from the system or Homebrew
+- The Xcode command line tools (`xcode-select --install`) to build the mic helper and the app
+- Optional: an AI command-line tool such as `claude` or `codex`, which cleans up dictations and drafts WhatsApp messages
+- Optional: [`uv`](https://docs.astral.sh/uv/), so the terminal and the page can show a QR code (the app does this without it)
 
-1. Repo klonen oder als ZIP herunterladen und entpacken.
-2. Im Ordner starten:
+Windows and Linux are not supported.
+
+## Quick start
+
+1. Clone the repo or download it as a ZIP and unpack it.
+2. Start it from the folder:
    ```bash
-   ./start.sh            # Server im Terminal
+   ./start.sh            # server in the terminal
    ```
-   oder die Mac-App bauen und öffnen:
+   or build and open the Mac app:
    ```bash
    app/bauen.sh start
    ```
-3. Den QR-Code mit dem Handy scannen (in der App oben rechts „Handy“), die Seite in Safari
-   öffnen und „Zum Home-Bildschirm“ wählen.
+3. Scan the QR code with your phone (in the app: "Phone" at the top right), open the page in
+   Safari and choose "Add to Home Screen".
 
-Beim ersten Start werden zehn ausgedachte Beispiel-Leads aus `beispiel/leads.csv` geladen, damit
-du alles ausprobieren kannst. Die Nummern liegen in einem Bereich, der nie vergeben wird.
+On first start, eight made-up example leads from `beispiel/leads.csv` are loaded so you can try
+everything. Their numbers are in the 555-0100 to 555-0199 range, which is never assigned.
 
-Mikrofon testen: `./start.sh mikro`. Server beenden: `./start.sh stop`.
+Test the mic: `./start.sh mikro`. Stop the server: `./start.sh stop`.
 
-## Mit deiner KI einrichten
+## Set it up with your AI
 
-Öffne den Ordner in Claude Code, Codex oder einem anderen Agenten und sag:
-„Richte dieses Werkzeug für mich ein.“ Der Agent liest [`AGENTS.md`](AGENTS.md), fragt dich, was
-du verkaufst und an wen, schreibt Leitfaden und Einwand-Karten in deiner Sprache, wandelt deine
-Lead-Liste in `leads.csv` um und importiert sie.
+Open the folder in Claude Code, Codex or another agent and say: "Set up this tool for me."
+The agent reads [`AGENTS.md`](AGENTS.md), asks what you sell, to whom and in which language you
+call, writes the call script and objection cards in your voice, turns your lead list into
+`leads.csv` and imports it.
 
-Von Hand geht es auch:
+You can also do it by hand:
 
-- `texte.json`: Leitfaden (fünf Sätze), Ziel des Anrufs, Ansagetext
-- `karten.json`: Einwände mit kurzen Antworten
-- `einstellungen.json`: dein Name, deine Firma, Port, KI-Befehl, WhatsApp-Vorlage
-- Leads: `leads.csv` mit den Spalten `name,telefon,ort,branche,website,notiz`
-  (Pflicht nur `name` und `telefon`), dann `python3 leads_import.py leads.csv`
+- `texte.json`: call script (five lines), goal of the call, recording notice
+- `karten.json`: objections with short answers
+- `einstellungen.json`: your name, your company, port, language (`sprache`, e.g. `en-US`),
+  country calling code for numbers without `+` (`laendervorwahl`, e.g. `1`), AI command, WhatsApp template
+- Leads: `leads.csv` with the columns `name,telefon,ort,branche,website,notiz`
+  (name, phone, city, industry, website, note; only `name` and `telefon` are required),
+  then `python3 leads_import.py leads.csv`
 
-## Ablauf pro Anruf
+File names and settings keys are German; all content is English.
 
-1. Handy: **Anrufen** antippen. Der Mac springt auf den Lead.
-2. Modus wählen: **Diktat danach** (Standard, es wird nur deine Stimme nach dem Gespräch
-   aufgenommen) oder **Mit Ansage aufnehmen** (Ansage vorlesen, Aufnahme erst nach einem klaren Ja).
-3. Während des Gesprächs gehörte Einwände antippen; die Karte zeigt die Antwort.
-4. Nach dem Auflegen: **Interesse / Nein / Nicht erreicht / Später**.
-5. Ins Mac-Mikrofon sprechen, was war. Stoppt nach vier Sekunden Stille.
-6. Am Handy prüfen und **Speichern**.
+## Each call
 
-Wer heute nicht dran sein soll: **Heute überspringen**. Zahlen über alle Anrufe:
-`/auswertung`.
+1. Phone: tap **Call**. The Mac jumps to the lead.
+2. Pick a mode: **Dictate after** (default, only your voice after the call is recorded) or
+   **Record with notice** (read the notice, recording starts only after a clear yes).
+3. During the call, tap the objections you hear; the card shows the answer.
+4. After hanging up: **Interested / No / Not reached / Later**.
+5. Say into the Mac's mic what happened. It stops after four seconds of silence.
+6. Check it on the phone and tap **Save**.
 
-## Daten und Datenschutz
+Someone you don't want to call today: **Skip today**. Numbers across all calls: `/auswertung`.
 
-Alles liegt in `daten/` im Repo-Ordner und wird nicht von Git erfasst:
+## Data and privacy
 
-| Datei | Inhalt |
+Everything is stored in `daten/` inside the repo folder and is ignored by Git:
+
+| File | Contents |
 |---|---|
-| `anrufe.jsonl` | eine Zeile je Anruf, wird nur angehängt |
-| `leads.json` | deine Leads mit Status und letztem Anruf |
-| `sperre.json` | Nummern, die nie angerufen werden (JSON-Liste) |
-| `anrufe-zustand.json`, `anrufe-uebersprungen.json`, `anrufe-vorrang.json` | Zustand der Oberfläche |
-| `lead-infos.json` | Kurzbeschreibungen von den Websites der Leads |
-| `*.log` | Protokolle von Server und App |
+| `anrufe.jsonl` | one line per call, append only |
+| `leads.json` | your leads with status and last call |
+| `sperre.json` | numbers that are never called (JSON list) |
+| `anrufe-zustand.json`, `anrufe-uebersprungen.json`, `anrufe-vorrang.json` | interface state |
+| `lead-infos.json` | short descriptions from the leads' websites |
+| `*.log` | server and app logs |
 
-Der Server spricht nur mit Geräten in deinem WLAN. Ins Internet geht nur zweierlei, beides
-abschaltbar:
+The server only talks to devices on your Wi-Fi. Only two things go to the internet, and you can
+turn off both:
 
-- `website_infos`: ein normaler Abruf der Startseite eines Leads, um die Beschreibung zu zeigen.
-- `ki_befehl`: Diktat und Notizen gehen an den Anbieter der KI, die du einträgst. Leer lassen,
-  wenn du das nicht willst.
+- `website_infos`: a plain request for a lead's home page, to show its description.
+- `ki_befehl`: dictations and notes go to the provider of the AI you set. Leave it empty if you
+  don't want that.
 
-Prüfen, ob Log und Leads zusammenpassen: `python3 eintragen.py pruefen`.
-Einen anderen Datenordner nutzen: `ANRUFE_DATEN=/pfad ./start.sh`.
+Check that log and leads match: `python3 eintragen.py pruefen`.
+Use another data folder: `ANRUFE_DATEN=/path ./start.sh`.
 
-## Rechtliches
+## Legal
 
-Kein Rechtsrat, nur die wichtigsten Punkte für Deutschland. Verantwortlich bist du.
+Not legal advice. Rules for cold calls differ by country, and you are responsible. Check the
+rules where you and the people you call are. Some points that come up almost everywhere:
 
-- **Anrufe bei Unternehmen** brauchen mindestens eine mutmaßliche Einwilligung
-  (§ 7 Abs. 2 Nr. 1 UWG): Es muss ein konkreter, sachlicher Grund bestehen, anzunehmen, dass
-  der Betrieb an deinem Angebot interessiert ist.
-- **Privatpersonen** (Verbraucher) nie ohne vorherige ausdrückliche Einwilligung anrufen.
-- **Aufnahmen** nur mit Ansage und Zustimmung (§ 201 StGB). Der Modus „Mit Ansage“ startet die
-  Aufnahme erst nach einem Tipp auf „Ja erhalten“ und speichert Zeit und Ansagetext.
-- **WhatsApp** nur mit ausdrücklicher Erlaubnis im Gespräch; die Oberfläche speichert, wer sie
-  wann gegeben hat.
-- Will jemand nicht mehr angerufen werden: „Will keine Nachrichten“ wählen oder die Nummer in
-  `daten/sperre.json` eintragen.
+- **Businesses, not consumers.** Many countries have do-not-call lists and strict consent rules
+  for calls to private people. This tool is meant for calls to businesses at their business numbers.
+- **Recording** needs consent. In some countries and states (for example Germany and several US states)
+  everyone on the call has to agree. The "Record with notice" mode only starts recording after
+  you tap "Got a yes", and it saves the time and the notice text.
+- **WhatsApp** only with clear permission given on the call; the interface saves who gave it and when.
+- **Opt-outs:** if someone doesn't want to be called again, choose "Wants no messages" or add
+  the number to `daten/sperre.json`.
 
-## Grenzen
+For Germany, see the legal section of the [German README](README.de.md#rechtliches).
 
-- Das Mikrofon läuft nur am Mac. Safari gibt das Handy-Mikrofon nur über HTTPS frei, der lokale
-  Server spricht http.
-- `tel:`-Links können keine Leitung wählen; es ruft die Standardleitung des Handys an.
-- Die Spracherkennung ist auf Deutsch eingestellt (`hoeren.swift`, `de_DE`).
-- Wird der Ordner verschoben, `app/bauen.sh` noch einmal ausführen.
+## Limits
 
-## Lizenz
+- The mic only works on the Mac. Safari only allows the phone's mic over HTTPS, and the local
+  server speaks http.
+- `tel:` links can't pick a line; the phone calls from its default line.
+- Speech recognition uses the language in `"sprache"` in `einstellungen.json` (default `en-US`).
+  macOS needs the speech pack for that language.
+- If you move the folder, run `app/bauen.sh` again.
 
-MIT, siehe [LICENSE](LICENSE).
+## License
+
+MIT, see [LICENSE](LICENSE).

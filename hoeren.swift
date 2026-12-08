@@ -1,25 +1,26 @@
-// hoeren — Mac-Mikro -> SpeechTranscriber (macOS 26, on-device, deutsch)
+// hoeren — Mac mic -> SpeechTranscriber (macOS 26, on-device)
 //
-// Gibt JSON-Zeilen auf stdout aus:
-//   {"t":"bereit","geraet":"..."}            Mikro laeuft
-//   {"t":"pegel","db":-38.1}                 alle 0,5 s, Lautstaerke
-//   {"t":"zwischen","text":"..."}            laufender Text (fertige + vorlaeufige Teile)
+// Writes JSON lines to stdout:
+//   {"t":"bereit","geraet":"..."}            mic is running
+//   {"t":"pegel","db":-38.1}                 every 0.5 s, input level
+//   {"t":"zwischen","text":"..."}            running text (final + tentative parts)
 //   {"t":"final","text":"...","dauer":12.3,"grund":"stille|stopp|max"}
 //   {"t":"fehler","text":"..."}
 //
-// Stoppt bei: stdin-Ende, SIGINT/SIGTERM, --stille Sekunden Ruhe nach Sprache, --max Sekunden.
+// Stops on: end of stdin, SIGINT/SIGTERM, --stille seconds of silence after speech, --max seconds.
 //
-// Bauen:  swiftc -O hoeren.swift -o hoeren
-// Nutzen: ./hoeren [--stille 4] [--max 120] [--geraet "Name"] [--liste]
+// Build:  swiftc -O hoeren.swift -o hoeren
+// Use:    ./hoeren [--stille 4] [--max 120] [--sprache en-US] [--geraet "Name"] [--liste]
+//         --sprache is a BCP-47 tag (en-US, de-DE, es-ES ...); the server passes "sprache" from einstellungen.json.
 //
-// Das Audio verlaesst den Mac nie. Kein Netzwerk im Transkriptionspfad.
+// The audio never leaves the Mac. No network in the transcription path.
 
 import Foundation
 import AVFoundation
 import Speech
 import CoreAudio
 
-// ---------- Ausgabe ----------
+// ---------- Output ----------
 let ausgabeSperre = NSLock()
 func zeile(_ obj: [String: Any]) {
     ausgabeSperre.lock(); defer { ausgabeSperre.unlock() }
@@ -33,10 +34,11 @@ func fehler(_ s: String) -> Never {
     exit(1)
 }
 
-// ---------- Argumente ----------
+// ---------- Arguments ----------
 var stilleSek: Double = 4
 var maxSek: Double = 120
 var geraetName: String? = nil
+var sprache = "en-US"
 var nurListe = false
 var args = Array(CommandLine.arguments.dropFirst())
 while !args.isEmpty {
@@ -45,12 +47,13 @@ while !args.isEmpty {
     case "--stille": stilleSek = Double(args.isEmpty ? "" : args.removeFirst()) ?? 4
     case "--max": maxSek = Double(args.isEmpty ? "" : args.removeFirst()) ?? 120
     case "--geraet": geraetName = args.isEmpty ? nil : args.removeFirst()
+    case "--sprache": sprache = args.isEmpty ? "en-US" : args.removeFirst()
     case "--liste": nurListe = true
     default: break
     }
 }
 
-// ---------- CoreAudio: Eingabegeraete ----------
+// ---------- CoreAudio: input devices ----------
 func eingabeGeraete() -> [(id: AudioDeviceID, name: String)] {
     var addr = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDevices,
                                           mScope: kAudioObjectPropertyScopeGlobal,
@@ -81,7 +84,7 @@ func eingabeGeraete() -> [(id: AudioDeviceID, name: String)] {
         let st = withUnsafeMutablePointer(to: &name) { p in
             AudioObjectGetPropertyData(id, &a3, 0, nil, &s3, p)
         }
-        let n = (st == noErr && name != nil) ? (name!.takeRetainedValue() as String) : "Geraet \(id)"
+        let n = (st == noErr && name != nil) ? (name!.takeRetainedValue() as String) : "Device \(id)"
         out.append((id, n))
     }
     return out
@@ -105,7 +108,7 @@ if nurListe {
     exit(0)
 }
 
-// ---------- Stopp-Signale ----------
+// ---------- Stop signals ----------
 final class Stopp: @unchecked Sendable {
     private let l = NSLock()
     private var _grund: String? = nil
@@ -116,13 +119,13 @@ let stopp = Stopp()
 
 signal(SIGINT) { _ in stopp.setze("stopp") }
 signal(SIGTERM) { _ in stopp.setze("stopp") }
-// stdin-Ende = Stopp (der Server schliesst die Pipe)
+// end of stdin = stop (the server closes the pipe)
 DispatchQueue.global().async {
     while let _ = readLine() {}
     stopp.setze("stopp")
 }
 
-// ---------- Pegel / Stille ----------
+// ---------- Level / silence ----------
 final class Pegel: @unchecked Sendable {
     private let l = NSLock()
     var letzteSprache: Date? = nil
@@ -143,37 +146,37 @@ final class Pegel: @unchecked Sendable {
 }
 let pegel = Pegel()
 
-// ---------- Hauptteil ----------
+// ---------- Main ----------
 @available(macOS 26.0, *)
 func lauf() async {
-    let locale = Locale(identifier: "de_DE")
+    let locale = Locale(identifier: sprache.isEmpty ? "en_US" : sprache.replacingOccurrences(of: "-", with: "_"))
     let transcriber = SpeechTranscriber(locale: locale,
                                         transcriptionOptions: [],
                                         reportingOptions: [.volatileResults],
                                         attributeOptions: [])
     let analyzer = SpeechAnalyzer(modules: [transcriber])
     guard let fmt = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]) else {
-        fehler("Kein Audioformat fuer SpeechTranscriber (Sprachpaket de_DE installiert?)")
+        fehler("No audio format for SpeechTranscriber. Is the speech pack for \(locale.identifier) installed?")
     }
 
-    // Mikrofon-Freigabe sauber anfragen, statt beim Zugriff auf den Eingang zu haengen
+    // ask for mic access properly instead of hanging on the input
     switch AVCaptureDevice.authorizationStatus(for: .audio) {
     case .authorized: break
     case .notDetermined:
-        zeile(["t": "hinweis", "text": "Mikrofon-Freigabe: bitte im macOS-Dialog erlauben"])
+        zeile(["t": "hinweis", "text": "Microphone access: please allow it in the macOS dialog"])
         let ok = await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in
             AVCaptureDevice.requestAccess(for: .audio) { c.resume(returning: $0) }
         }
-        if !ok { fehler("Mikrofon verweigert. Systemeinstellungen > Datenschutz & Sicherheit > Mikrofon: Terminal erlauben.") }
+        if !ok { fehler("Microphone denied. System Settings > Privacy & Security > Microphone: allow Terminal.") }
     default:
-        fehler("Mikrofon verweigert. Systemeinstellungen > Datenschutz & Sicherheit > Mikrofon: Terminal erlauben.")
+        fehler("Microphone denied. System Settings > Privacy & Security > Microphone: allow Terminal.")
     }
 
     let engine = AVAudioEngine()
     let input = engine.inputNode
 
-    // Geraet waehlen (optional)
-    var geraetText = "Standard-Eingang"
+    // pick a device (optional)
+    var geraetText = "Default input"
     if let wunsch = geraetName {
         let alle = eingabeGeraete()
         if let g = alle.first(where: { $0.name.localizedCaseInsensitiveContains(wunsch) }) {
@@ -182,11 +185,11 @@ func lauf() async {
                 let st = AudioUnitSetProperty(au, kAudioOutputUnitProperty_CurrentDevice,
                                               kAudioUnitScope_Global, 0, &id,
                                               UInt32(MemoryLayout<AudioDeviceID>.size))
-                if st != noErr { fehler("Geraet \(g.name) laesst sich nicht setzen (\(st))") }
+                if st != noErr { fehler("Cannot select device \(g.name) (\(st))") }
                 geraetText = g.name
             }
         } else {
-            fehler("Kein Eingabegeraet passt zu '\(wunsch)'. Verfuegbar: " + alle.map { $0.name }.joined(separator: ", "))
+            fehler("No input device matches '\(wunsch)'. Available: " + alle.map { $0.name }.joined(separator: ", "))
         }
     } else if let std = standardEingabe(), let g = eingabeGeraete().first(where: { $0.id == std }) {
         geraetText = g.name
@@ -194,16 +197,16 @@ func lauf() async {
 
     let inFmt = input.outputFormat(forBus: 0)
     guard inFmt.sampleRate > 0, inFmt.channelCount > 0 else {
-        fehler("Kein Mikrofon-Eingang gefunden (Mikrofonzugriff fuer Terminal erlaubt?)")
+        fehler("No microphone input found (is microphone access allowed for Terminal?)")
     }
     guard let converter = AVAudioConverter(from: inFmt, to: fmt) else {
-        fehler("Audio-Konverter fehlgeschlagen")
+        fehler("Audio converter failed")
     }
 
     let (stream, cont) = AsyncStream<AnalyzerInput>.makeStream()
 
     input.installTap(onBus: 0, bufferSize: 4096, format: inFmt) { buf, _ in
-        // Pegel
+        // level
         if let ch = buf.floatChannelData, buf.frameLength > 0 {
             var sum: Float = 0
             let n = Int(buf.frameLength)
@@ -212,7 +215,7 @@ func lauf() async {
             let db = Double(20 * log10(max(rms, 1e-7)))
             pegel.melde(db, Date())
         }
-        // Konvertieren
+        // convert
         let ratio = fmt.sampleRate / inFmt.sampleRate
         let cap = AVAudioFrameCount(Double(buf.frameLength) * ratio) + 32
         guard let out = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: cap) else { return }
@@ -233,13 +236,13 @@ func lauf() async {
         engine.prepare()
         try engine.start()
     } catch {
-        fehler("Mikrofon startet nicht: \(error.localizedDescription)")
+        fehler("Microphone does not start: \(error.localizedDescription)")
     }
 
     let start = Date()
     zeile(["t": "bereit", "geraet": geraetText, "format": "\(Int(fmt.sampleRate)) Hz"])
 
-    // Ergebnisse sammeln
+    // collect results
     let sammler = Task<String, Never> {
         var fertig: [String] = []
         var laufend = ""
@@ -256,7 +259,7 @@ func lauf() async {
                 zeile(["t": "zwischen", "text": ganz])
             }
         } catch {
-            zeile(["t": "fehler", "text": "Transkription: \(error.localizedDescription)"])
+            zeile(["t": "fehler", "text": "Transcription (\(locale.identifier)): \(error.localizedDescription)"])
         }
         return (fertig + (laufend.isEmpty ? [] : [laufend])).joined(separator: " ")
     }
@@ -264,10 +267,10 @@ func lauf() async {
     do {
         try await analyzer.start(inputSequence: stream)
     } catch {
-        fehler("SpeechAnalyzer startet nicht: \(error.localizedDescription)")
+        fehler("SpeechAnalyzer does not start (speech pack for \(locale.identifier) installed?): \(error.localizedDescription)")
     }
 
-    // Wache: Stille, Maximum, Stoppsignal
+    // watch: silence, maximum, stop signal
     var letztePegelMeldung = Date()
     while stopp.grund == nil {
         try? await Task.sleep(nanoseconds: 100_000_000)
@@ -286,7 +289,7 @@ func lauf() async {
     do {
         try await analyzer.finalizeAndFinishThroughEndOfInput()
     } catch {
-        zeile(["t": "fehler", "text": "Abschluss: \(error.localizedDescription)"])
+        zeile(["t": "fehler", "text": "Finishing: \(error.localizedDescription)"])
     }
     let text = await sammler.value
     let dauer = Date().timeIntervalSince(start)
@@ -302,5 +305,5 @@ if #available(macOS 26.0, *) {
     sem.wait()
     exit(0)
 } else {
-    fehler("Braucht macOS 26")
+    fehler("Needs macOS 26")
 }

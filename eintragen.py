@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Anrufergebnisse festhalten: Log -> leads.json.
+"""Record call results: log -> leads.json.
 
-Reihenfolge ist fest, damit nie etwas verloren geht:
-  1. daten/anrufe.jsonl   eine Zeile je Anruf, nur anhaengen (die Wahrheit)
-  2. daten/leads.json     derselbe Lead, ueber "id" gefunden, bekommt Status und letzten Anruf
+The order is fixed so nothing ever gets lost:
+  1. daten/anrufe.jsonl   one line per call, append only (the source of truth)
+  2. daten/leads.json     the same lead, found by "id", gets its status and last call
 
-Aufrufe:
-  python3 eintragen.py pruefen      # Log gegen leads.json vergleichen
-  python3 eintragen.py nachtragen   # fehlende Eintraege aus dem Log nachziehen
-  python3 eintragen.py zeige [N]    # letzte N Anrufe
+Usage:
+  python3 eintragen.py pruefen      # compare the log with leads.json
+  python3 eintragen.py nachtragen   # apply missing entries from the log
+  python3 eintragen.py zeige [N]    # show the last N calls
 
-ANRUFE_DATEN=<ordner> legt alle Laufzeitdaten in einen anderen Ordner (z. B. fuer Tests).
+ANRUFE_DATEN=<folder> puts all runtime data in another folder (e.g. for tests).
 """
 from __future__ import annotations
 
@@ -33,19 +33,19 @@ EINSTELLUNGEN = HIER / "einstellungen.json"
 
 _sperre = threading.RLock()
 
-STATUS_FEST = {"kunde", "termin", "excluded_optout"}  # werden von Anrufen nie ueberschrieben
+STATUS_FEST = {"kunde", "termin", "excluded_optout"}  # never overwritten by a call
 STATUS_WARM = {"angerufen_interesse", "wiedervorlage", "termin", "kunde"}
 
 ERGEBNIS_TEXT = {
-    "interesse": "Interesse",
-    "nein": "Nein",
-    "nicht_erreicht": "Nicht erreicht",
-    "spaeter": "Spaeter",
+    "interesse": "Interested",
+    "nein": "No",
+    "nicht_erreicht": "Not reached",
+    "spaeter": "Later",
 }
 
 
 def einstellungen() -> dict:
-    """einstellungen.json; fehlt sie, wird sie aus einstellungen.beispiel.json angelegt."""
+    """einstellungen.json; if it is missing, it is created from einstellungen.beispiel.json."""
     beispiel = HIER / "einstellungen.beispiel.json"
     if not EINSTELLUNGEN.exists():
         try:
@@ -58,7 +58,7 @@ def einstellungen() -> dict:
         except OSError:
             continue
         except json.JSONDecodeError as ex:
-            print(f"{f.name} ist kein gueltiges JSON ({ex}), nehme die Beispielwerte.", file=sys.stderr)
+            print(f"{f.name} is not valid JSON ({ex}), using the example values.", file=sys.stderr)
     return {}
 
 
@@ -75,7 +75,7 @@ def karten_titel() -> dict:
         return {}
 
 
-# ---------------------------------------------------------------- Hilfen
+# ---------------------------------------------------------------- Helpers
 def jetzt_iso() -> str:
     return datetime.now().astimezone().replace(microsecond=0).isoformat()
 
@@ -136,7 +136,7 @@ def log_lesen() -> list[dict]:
 
 
 def anrufe_je_lead() -> dict[str, list[dict]]:
-    """Alle Anruf-Eintraege (mit Glaettung/WhatsApp-Status eingemischt) je Lead-ID."""
+    """All call entries per lead ID, with cleanup and WhatsApp status merged in."""
     anrufe: dict[str, dict] = {}
     for e in log_lesen():
         typ = e.get("typ", "anruf")
@@ -164,7 +164,7 @@ def felder_fuer_lead(a: dict, alt_status: str, anzahl: int) -> dict:
         "aufnahme_modus": a.get("modus", "diktat"),
         "letzter_anruf": a["id"],
     }
-    # nicht erreicht: eine faellige Wiedervorlage bleibt stehen, sonst gilt das neue Datum (oder keins)
+    # not reached: a due follow-up date stays, otherwise the new date applies (or none)
     if a.get("wiedervorlage") or a.get("ergebnis") != "nicht_erreicht":
         felder["wiedervorlage"] = a.get("wiedervorlage") or None
     if a.get("ansprechpartner"):
@@ -210,7 +210,7 @@ def status_von(lead_id: str) -> str:
     return next((e.get("status", "") for e in leads_laden() if e.get("id") == lead_id), "")
 
 
-# ---------------------------------------------------------------- Zustand
+# ---------------------------------------------------------------- UI state
 def zustand_laden() -> dict:
     if ZUSTAND.exists():
         try:
@@ -224,9 +224,9 @@ def zustand_speichern(z: dict) -> None:
     atomar_schreiben(ZUSTAND, json.dumps(z, ensure_ascii=False, indent=1))
 
 
-# ---------------------------------------------------------------- Hauptweg
+# ---------------------------------------------------------------- Main path
 def anruf_eintragen(a: dict) -> dict:
-    """Kompletter Rueckweg fuer einen Anruf. Gibt {id, anzahl, status, leads_ok} zurueck."""
+    """Full write path for one call. Returns {id, anzahl, status, leads_ok}."""
     a.setdefault("typ", "anruf")
     a.setdefault("id", neue_id())
     a.setdefault("zeit_ende", jetzt_iso())
@@ -237,7 +237,7 @@ def anruf_eintragen(a: dict) -> dict:
         felder = felder_fuer_lead(a, status_von(a["lead_id"]), anzahl)
         erg["leads_ok"] = leads_aktualisieren(a["lead_id"], felder)
         erg["status"] = felder["status"]
-    except Exception as ex:  # das Log steht schon, "nachtragen" zieht es spaeter nach
+    except Exception as ex:  # the log is already written, "nachtragen" applies it later
         erg["fehler_leads"] = str(ex)
     return erg
 
@@ -257,7 +257,7 @@ def whatsapp_gesendet(a_id: str, lead_id: str) -> None:
         pass
 
 
-# ---------------------------------------------------------------- Pruefen
+# ---------------------------------------------------------------- Check
 def pruefen(still: bool = False) -> list[str]:
     probleme = []
     je = anrufe_je_lead()
@@ -265,15 +265,15 @@ def pruefen(still: bool = False) -> list[str]:
     for lead_id, liste in je.items():
         e = leads.get(lead_id)
         if not e:
-            probleme.append(f"LEADS.JSON OHNE EINTRAG: {lead_id}")
+            probleme.append(f"MISSING IN LEADS.JSON: {lead_id}")
         elif e.get("letzter_anruf") != liste[-1]["id"]:
-            probleme.append(f"LEADS.JSON veraltet: {lead_id}")
+            probleme.append(f"LEADS.JSON out of date: {lead_id}")
     if not still:
         if probleme:
             print("\n".join(probleme))
-            print(f"{len(probleme)} Abweichung(en). 'python3 eintragen.py nachtragen' zieht sie nach.")
+            print(f"{len(probleme)} mismatch(es). 'python3 eintragen.py nachtragen' fixes them.")
         else:
-            print(f"Alles konsistent: {sum(len(l) for l in je.values())} Anrufe, {len(je)} Leads.")
+            print(f"All consistent: {sum(len(l) for l in je.values())} calls, {len(je)} leads.")
     return probleme
 
 
@@ -282,7 +282,7 @@ def nachtragen() -> None:
     for lead_id, liste in anrufe_je_lead().items():
         if leads_aktualisieren(lead_id, felder_fuer_lead(liste[-1], status_von(lead_id), len(liste))):
             n += 1
-    print(f"{n} Leads nachgezogen.")
+    print(f"{n} leads updated.")
     pruefen()
 
 

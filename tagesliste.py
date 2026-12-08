@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Baut die Anrufliste des Tages aus daten/leads.json und dem Anruf-Log.
+"""Builds today's call list from daten/leads.json and the call log.
 
-Reihenfolge:
-  1. Wiedervorlagen, die heute oder frueher faellig sind
-  2. Nicht erreichte Leads (heute noch nicht versucht, hoechstens 3 Versuche)
-  3. Neue Leads in der Reihenfolge von leads.json
-Nummern aus daten/sperre.json werden nie angezeigt.
+Order:
+  1. Follow-ups due today or earlier
+  2. Leads not reached yet (not tried today, at most 3 attempts)
+  3. New leads in the order of leads.json
+Numbers in daten/sperre.json are never shown.
 
-    python3 tagesliste.py [--anzahl 40]     # zeigt die Liste
+    python3 tagesliste.py [--anzahl 40]     # prints the list
 """
 from __future__ import annotations
 
@@ -20,35 +20,33 @@ import eintragen
 
 MAX_VERSUCHE = 3
 NIE_ANRUFEN = {"excluded_optout", "kunde", "termin"}
+# Country calling code for numbers without a +prefix, e.g. "1" (US/Canada) or "49" (Germany)
+VORWAHL = "+" + (str(eintragen.einstellungen().get("laendervorwahl") or "1").strip().lstrip("+") or "1")
 
 
 def tel_e164(t: str) -> str:
-    t = (t or "").split(";")[0].split(",")[0].split(" / ")[0].strip()  # mehrere Nummern: die erste
+    t = (t or "").split(";")[0].split(",")[0].split(" / ")[0].strip()  # several numbers: take the first
     t = re.sub(r"[^\d+]", "", t.replace("(0)", ""))
     if not t:
         return ""
     if t.startswith("00"):
         t = "+" + t[2:]
-    elif t.startswith("0"):
-        t = "+49" + t[1:]
+    elif t.startswith("0"):  # national trunk prefix, e.g. 030 ... in Germany
+        t = VORWAHL + t[1:]
     elif not t.startswith("+"):
-        t = "+49" + t
+        # US/Canada numbers are often written with the leading 1 (1-212-...)
+        t = "+" + t if VORWAHL == "+1" and len(t) == 11 and t.startswith("1") else VORWAHL + t
     return t if len(t) >= 9 else ""
 
 
 def tel_anzeige(t: str) -> str:
+    """The number as written in the lead list (first one only), or "" if it is not dialable."""
     roh = (t or "").split(";")[0].split(",")[0].split(" / ")[0].strip()
-    if tel_e164(roh) and re.search(r"\d[ -]\d", roh):
-        return roh  # in der Liste schon gegliedert, z. B. 030 23125001
-    e = tel_e164(t)
-    if e.startswith("+49"):
-        m = re.match(r"(1[5-7]\d)(\d+)", e[3:])
-        return "0" + m.group(1) + " " + m.group(2) if m else "0" + e[3:]
-    return e
+    return roh if tel_e164(roh) else ""
 
 
 def sperre_laden() -> set:
-    """daten/sperre.json: Liste von Telefonnummern, die nie angerufen werden."""
+    """daten/sperre.json: list of phone numbers that are never called."""
     try:
         roh = json.loads(eintragen.SPERRE.read_text(encoding="utf-8"))
     except (FileNotFoundError, json.JSONDecodeError):
@@ -95,16 +93,16 @@ def tagesliste(anzahl: int = 40, heute_str: str | None = None) -> dict:
         if not tel or tel in sperre or st in NIE_ANRUFEN or d in heute_erledigt:
             continue
         if x.get("wiedervorlage") and x["wiedervorlage"] <= heute_str:
-            wieder.append(eintrag(x, "Wiedervorlage " + x["wiedervorlage"], anr))
+            wieder.append(eintrag(x, "Follow-up " + x["wiedervorlage"], anr))
         elif st == "nicht_erreicht" and len(anr) < MAX_VERSUCHE:
-            nochmal.append(eintrag(x, f"{len(anr) + 1}. Versuch", anr))
+            nochmal.append(eintrag(x, f"Attempt {len(anr) + 1}", anr))
         elif st == "neu" and len(neu) < anzahl:
-            neu.append(eintrag(x, "Neu", anr))
+            neu.append(eintrag(x, "New", anr))
     wieder.sort(key=lambda e: e["grund"])
-    nochmal.sort(key=lambda e: e["versuche"])  # stabil: sonst Dateireihenfolge
+    nochmal.sort(key=lambda e: e["versuche"])  # stable: otherwise file order
 
     by_id = {x.get("id"): x for x in leads}
-    erledigt = [eintrag(by_id[d], "Heute erledigt", je.get(d, [])) for d in heute_erledigt if d in by_id]
+    erledigt = [eintrag(by_id[d], "Done today", je.get(d, [])) for d in heute_erledigt if d in by_id]
     erledigt.sort(key=lambda e: (e["letzter"] or {}).get("zeit", ""), reverse=True)
 
     return {"datum": heute_str, "wiedervorlage": wieder, "nochmal": nochmal, "neu": neu, "erledigt": erledigt}
@@ -120,4 +118,4 @@ if __name__ == "__main__":
             print(f"== {teil} ({len(t[teil])})")
             for e in t[teil]:
                 print(f"  {e['name'][:36]:<36} {e['branche'][:22]:<22} {e['ort'][:14]:<14} {e['tel_anzeige']:<18} {e['grund']}")
-    print(f"== heute erledigt: {len(t['erledigt'])}")
+    print(f"== done today: {len(t['erledigt'])}")

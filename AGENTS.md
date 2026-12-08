@@ -1,126 +1,147 @@
-# Anleitung für KI-Agenten (Claude Code, Codex und andere)
+# Guide for AI agents (Claude Code, Codex and others)
 
-Dieses Repo ist **Anrufe**, ein lokales Werkzeug für Kaltakquise am Telefon. Ein Python-Server
-(nur Standardbibliothek) läuft auf dem Mac, das Handy ruft über `tel:`-Links an, der Mac zeigt
-Leitfaden und Einwand-Karten und schreibt das Diktat nach dem Gespräch mit (Mac-Mikrofon,
-Spracherkennung auf dem Gerät). Ergebnisse landen in `daten/`.
+This repo is **Anrufe**, a local tool for cold calling. A Python server (standard library only)
+runs on the Mac, the phone dials through `tel:` links, the Mac shows the call script and
+objection cards and transcribes the dictation after the call (Mac microphone, on-device speech
+recognition). Results go to `daten/`.
 
-Deine Aufgabe: das Werkzeug für die Person einrichten, die dich gerade benutzt. Geh die
-Schritte der Reihe nach durch und frag nach, wo dir etwas fehlt.
+Your job: set the tool up for the person using you right now. Go through the steps in order
+and ask whenever something is missing.
 
-## Schritt 1: Fragen
+File names, settings keys and code identifiers are German (`einstellungen.json`, `ki_befehl`,
+`texte.json` …). Leave them as they are, or things break. All content is English.
 
-Frag die Person, bevor du etwas änderst:
+## Language
 
-1. Was verkaufst du? (Produkt oder Dienstleistung, in zwei Sätzen)
-2. An wen? (Branche, Größe der Betriebe, Region)
-3. Wie heißt du, und wie heißt deine Firma?
-4. Was soll am Ende eines guten Anrufs stehen? (z. B. Vorführtermin, Rückruf, Angebot per WhatsApp)
-5. Welche Einwände hörst du oft?
-6. Welche Lead-Liste hast du, und in welchem Format?
+Ask the person which language they make their calls in. If it isn't English:
 
-## Schritt 2: Texte in ihrer Stimme
+1. Translate `texte.json` and `karten.json` (values only, keep keys and `id`s).
+2. Translate the UI strings in `web/app.js`, `web/handy.html` and `web/mac.html`
+   (text the user sees, not identifiers, CSS classes or API names). Set `<html lang>`.
+   For a fully translated UI, also translate the few visible strings in `tagesliste.py`
+   (list reasons such as "Follow-up", "Attempt 2"; keep the `'New'` check in `web/app.js`
+   in sync), `eintragen.py` (`ERGEBNIS_TEXT`), `server.py` (messages) and `auswertung.py` (stats page).
+3. In `einstellungen.json` set `"sprache"` (BCP-47 tag, e.g. `de-DE`, `es-ES`, `fr-FR`) and
+   `"laendervorwahl"` (country calling code used for numbers without `+`, e.g. `49` for Germany).
+   `sprache` controls dates in the UI and the speech recognition language.
+4. Tell the person that on-device dictation needs the macOS speech pack for that language.
+   Test with `./start.sh mikro`.
+
+## Step 1: Questions
+
+Ask before you change anything:
+
+1. What do you sell? (product or service, in two sentences)
+2. To whom? (industry, size of the businesses, region)
+3. What's your name, and what's your company called?
+4. What should a good call end with? (e.g. a demo appointment, a callback, details sent on WhatsApp)
+5. Which objections do you hear a lot?
+6. Which lead list do you have, and in what format?
+
+## Step 2: Texts in their voice
 
 **`texte.json`**
 
-- `produkt`: ein Satz, was verkauft wird. Geht in den Prompt der KI-Glättung.
-- `ziel`: der konkrete nächste Schritt, z. B. „Ziel: ein Vorführtermin von 15 Minuten“.
-- `leitfaden`: genau fünf Schritte `{schritt, satz, tipp}`. Begrüßung, ehrlich sagen, dass es
-  ein Akquise-Anruf ist, was man macht (ein Satz), eine offene Frage, nächster Schritt.
-  `satz` ist zum Vorlesen gedacht: kurz und gesprochen, keine Werbesprache.
-  `{name}` und `{firma}` werden aus `einstellungen.json` eingesetzt.
-- `ansage`: Text für den Modus „Mit Ansage aufnehmen“. Muss sagen, dass aufgezeichnet wird, und
-  um Zustimmung bitten. Wird eine KI genutzt (`ki_befehl`), muss die Ansage das auch erwähnen.
-- `whatsapp_regeln`: Stilregeln für den KI-Entwurf der WhatsApp-Nachricht.
-- Die übrigen Felder (`diktat_tipp`, `stille_sekunden` …) kannst du so lassen.
+- `produkt`: one sentence on what is sold. Goes into the prompt for the AI cleanup.
+- `ziel`: the concrete next step, e.g. "Goal: a 15-minute demo".
+- `leitfaden`: exactly five steps `{schritt, satz, tipp}`. Hello, say honestly that it's a sales
+  call, what you do (one sentence), an open question, next step.
+  `satz` is meant to be read out loud: short and spoken, no marketing speak.
+  `{name}` and `{firma}` are filled in from `einstellungen.json`.
+- `ansage`: text for the "Record with notice" mode. Must say that the call is recorded and ask
+  for consent. If an AI is used (`ki_befehl`), the notice must mention that too.
+- `whatsapp_regeln`: style rules for the AI draft of the WhatsApp message.
+- You can leave the other fields (`diktat_tipp`, `stille_sekunden` …) as they are.
 
-**`karten.json`**: 8 bis 12 Einwände, je `{id, titel, antwort, hinweis}`.
+**`karten.json`**: 8 to 12 objections, each `{id, titel, antwort, hinweis}`.
 
-- `id`: kurz, klein, ohne Leerzeichen; einmal genutzt nicht mehr ändern (steht im Log).
-- `titel`: der Einwand, wie der Kunde ihn sagt („Keine Zeit gerade“).
-- `antwort`: 1 bis 3 gesprochene Sätze, endet möglichst mit einer Frage.
-- `hinweis` (optional): Notiz nur für den Anrufer, was er danach tippen soll.
-- „Rufen Sie nicht mehr an“ bleibt immer drin.
+- `id`: short, lowercase, no spaces; once used, never change it (it's in the log).
+- `titel`: the objection the way the customer says it ("I don't have time right now").
+- `antwort`: 1 to 3 spoken sentences, ideally ending with a question.
+- `hinweis` (optional): note for the caller only, what to tap afterwards.
+- "Don't call me again" always stays in.
 
-## Schritt 3: Leads importieren
+## Step 3: Import leads
 
-Wandle die Liste der Person (Excel, CRM-Export, Text, Visitenkarten …) in `leads.csv` im
-Repo-Ordner um:
+Turn the person's list (Excel, CRM export, text, business cards …) into `leads.csv` in the
+repo folder:
 
 ```
 name,telefon,ort,branche,website,notiz
 ```
 
-Nur `name` und `telefon` sind Pflicht. Trenner `,` oder `;`, UTF-8. Dann:
+(name, phone, city, industry, website, note.) Only `name` and `telefon` are required.
+Separator `,` or `;`, UTF-8. Then:
 
 ```bash
 python3 leads_import.py leads.csv
 ```
 
-- Mehrfach ausführen ist sicher; Leads werden über die Telefonnummer erkannt.
-- Stehen in `daten/leads.json` noch die zehn Beispiel-Leads („Bäckerei Muster“ …) und es gibt
-  noch keine `daten/anrufe.jsonl`, lösche vorher den Ordner `daten/`, sonst bleiben sie in der Liste.
-- Server vorher stoppen (`./start.sh stop` oder App schließen).
-- Nur Geschäftsnummern von Betrieben. Keine Privatpersonen (siehe Rechtliches).
+- Running it again is safe; leads are matched by phone number.
+- If `daten/leads.json` still holds the eight example leads ("Maple Street Bakery" …) and there
+  is no `daten/anrufe.jsonl` yet, delete the `daten/` folder first, or they stay on the list.
+- Set `laendervorwahl` before importing, so numbers without `+` get the right country code.
+- Stop the server first (`./start.sh stop` or quit the app).
+- Business numbers of businesses only. No private persons (see Legal in the README).
 
-## Schritt 4: Einstellungen
+## Step 4: Settings
 
-`einstellungen.json` (wird beim ersten Start aus `einstellungen.beispiel.json` angelegt, du kannst
-sie auch selbst kopieren):
+`einstellungen.json` (created from `einstellungen.beispiel.json` on first start, or copy it yourself):
 
-| Schlüssel | Bedeutung |
+| Key | Meaning |
 |---|---|
-| `name`, `firma` | Für Leitfaden, Ansage und WhatsApp-Vorlage |
-| `port` | Standard 8791 |
-| `ki_befehl` | KI-Kommandozeile für die Glättung, Prompt auf stdin, Text auf stdout. Z. B. `["claude", "-p"]` oder `["codex", "exec"]`. Leer = keine Glättung, alles andere geht trotzdem |
-| `website_infos` | `true`: holt die Kurzbeschreibung von der Website eines Leads. `false`: keine Anfragen ins Netz |
-| `mikro_geraet` | Leer = Standardmikrofon. Namen zeigt `./hoeren --liste` |
-| `zeiten_hinweis` | Satz über gute Anrufzeiten, steht über der Liste |
-| `whatsapp_vorlage` | Nachricht, wenn es keinen KI-Entwurf gibt. `{gruss}`, `{name}`, `{firma}` werden ersetzt |
+| `name`, `firma` | For call script, notice and WhatsApp template |
+| `port` | Default 8791 |
+| `sprache` | BCP-47 language tag, default `en-US`. Dates in the UI and speech recognition |
+| `laendervorwahl` | Country calling code for numbers without `+`, default `1` |
+| `ki_befehl` | AI command line for the cleanup, prompt on stdin, text on stdout. E.g. `["claude", "-p"]` or `["codex", "exec"]`. Empty = no cleanup, everything else still works |
+| `website_infos` | `true`: fetches the short description from a lead's website. `false`: no requests to the internet |
+| `mikro_geraet` | Empty = default mic. `./hoeren --liste` shows the names |
+| `zeiten_hinweis` | A sentence about good times to call, shown above the list |
+| `whatsapp_vorlage` | Message used when there is no AI draft. `{gruss}`, `{name}`, `{firma}` are filled in |
 
-Vor dem Setzen von `ki_befehl` der Person sagen: Diktat und Notizen gehen dann an den Anbieter
-dieser KI.
+Before setting `ki_befehl`, tell the person: dictations and notes then go to that AI's provider.
 
-## Schritt 5: Starten
+## Step 5: Start
 
 ```bash
-./start.sh          # Server im Terminal, zeigt Adresse und QR-Code
-app/bauen.sh start  # oder: Mac-App bauen, installieren und öffnen
+./start.sh          # server in the terminal, shows address and QR code
+app/bauen.sh start  # or: build, install and open the Mac app
 ```
 
-Die Person scannt den QR-Code mit dem Handy (gleiches WLAN), öffnet die Seite in Safari und
-legt sie auf den Home-Bildschirm. Am Mac: `http://localhost:8791/schreibtisch`.
-Mikrofon testen: `./start.sh mikro`.
+The person scans the QR code with their phone (same Wi-Fi), opens the page in Safari and adds
+it to the home screen. On the Mac: `http://localhost:8791/schreibtisch`.
+Test the mic: `./start.sh mikro`.
 
-## Regeln für dich
+## Rules for you
 
-- Leads, Anruf-Log, Diktate und Notizen bleiben auf diesem Rechner. Lade sie nirgends hoch,
-  schick sie an keinen Dienst, leg sie nicht in Git ab (`daten/` und `leads.csv` sind ignoriert).
-- Nummern in `daten/sperre.json` (JSON-Liste, z. B. `["030 23125001"]`) werden nie angerufen.
-  Will jemand keine Anrufe mehr, kommt die Nummer dort hinein. Nimm nie eine Nummer heraus,
-  ohne dass die Person das ausdrücklich sagt.
-- `daten/anrufe.jsonl` wird nur angehängt, nie bearbeitet. Es ist die Wahrheit;
-  `daten/leads.json` ist der abgeleitete Stand. Prüfen: `python3 eintragen.py pruefen`,
-  reparieren: `python3 eintragen.py nachtragen`.
-- Erinnere die Person an den Abschnitt „Rechtliches“ in der README, bevor sie anfängt.
+- Leads, call log, dictations and notes stay on this computer. Don't upload them anywhere,
+  don't send them to any service, don't put them in Git (`daten/` and `leads.csv` are ignored).
+- Numbers in `daten/sperre.json` (JSON list, e.g. `["(212) 555-0101"]`) are never called.
+  If someone doesn't want calls anymore, their number goes in there. Never remove a number
+  unless the person explicitly says so.
+- `daten/anrufe.jsonl` is append only, never edited. It is the source of truth;
+  `daten/leads.json` is derived from it. Check: `python3 eintragen.py pruefen`,
+  repair: `python3 eintragen.py nachtragen`.
+- Remind the person of the "Legal" section in the README before they start.
 
-## Wo was liegt
+## Where things are
 
-| Datei | Aufgabe |
+| File | Job |
 |---|---|
-| `server.py` | HTTP + Server-Sent Events. `/` Handy, `/schreibtisch` Mac, `/auswertung` Zahlen |
-| `web/` | Oberfläche (`app.js` teilt die Logik für Handy und Mac, `stil.css`) |
-| `tagesliste.py` | Liste des Tages: fällige Wiedervorlagen, nicht erreichte (max. 3 Versuche, nicht zweimal am Tag), dann neue in Dateireihenfolge |
-| `eintragen.py` | Rückweg Log → `leads.json`, `pruefen`, `nachtragen`, `zeige` |
+| `server.py` | HTTP + Server-Sent Events. `/` phone, `/schreibtisch` Mac desk, `/auswertung` stats |
+| `web/` | Interface (`app.js` holds the logic for phone and Mac, `stil.css`) |
+| `tagesliste.py` | Today's list: due follow-ups, not reached (max. 3 attempts, not twice a day), then new ones in file order |
+| `eintragen.py` | Write path log → `leads.json`, `pruefen`, `nachtragen`, `zeige` |
 | `leads_import.py` | CSV → `daten/leads.json` |
-| `glaetten.py` | KI-Glättung über `ki_befehl` |
-| `infos.py` | Kurzbeschreibung von der Website eines Leads |
-| `auswertung.py` | Zahlen über alle Anrufe |
-| `hoeren.swift` | Mac-Mikrofon → Text (macOS 26, auf dem Gerät, Deutsch) |
-| `app/` | SwiftUI-Fenster um den Server, `bauen.sh` baut es |
+| `glaetten.py` | AI cleanup via `ki_befehl` |
+| `infos.py` | Short description from a lead's website |
+| `auswertung.py` | Stats across all calls |
+| `hoeren.swift` | Mac mic → text (macOS 26, on-device, language from `sprache`) |
+| `app/` | SwiftUI window around the server, `bauen.sh` builds it |
 
-Lead-Status in `leads.json`: `neu`, `nicht_erreicht`, `wiedervorlage`, `angerufen_interesse`,
-`angerufen_nein`, `excluded_optout`. Von Hand gesetzte `kunde` oder `termin` werden nie
-überschrieben und nicht mehr angerufen.
+Lead status in `leads.json`: `neu` (new), `nicht_erreicht` (not reached), `wiedervorlage`
+(follow-up), `angerufen_interesse` (interested), `angerufen_nein` (no), `excluded_optout`.
+`kunde` (customer) or `termin` (appointment) set by hand are never overwritten and never called again.
 
-Testen ohne echte Daten: `ANRUFE_DATEN=/tmp/anrufe-test python3 server.py --port 8792`.
+Testing without real data: `ANRUFE_DATEN=/tmp/anrufe-test python3 server.py --port 8792`.

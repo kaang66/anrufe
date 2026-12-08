@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Anrufsystem: lokaler Server auf dem Mac, Handy verbindet sich im WLAN.
+"""Anrufe: local server on the Mac, the phone connects over Wi-Fi.
 
-  /              Handy: Liste, Anrufen, Ergebnis, Diktat, Pruefen
-  /schreibtisch  Mac: aktiver Lead gross, Einwand-Karten, Live-Transkript
-  /auswertung    Stufe 2: Zahlen ueber alle Anrufe
-  /api/...       JSON, Server-Sent Events unter /api/ereignisse
+  /              Phone: list, call, result, dictation, review
+  /schreibtisch  Mac (desk): current lead in large type, objection cards, live transcript
+  /auswertung    Stats over all calls
+  /api/...       JSON, Server-Sent Events at /api/ereignisse
 
-Start: ./start.sh   (oder python3 server.py [--port 8791])
-Nur Python-Standardbibliothek. Daten liegen in daten/ (oder $ANRUFE_DATEN).
+Start: ./start.sh   (or python3 server.py [--port 8791])
+Python standard library only. Data lives in daten/ (or $ANRUFE_DATEN).
 """
 from __future__ import annotations
 
@@ -43,7 +43,7 @@ def lade_json(name: str, standard):
 
 
 def texte_laden() -> dict:
-    """texte.json plus einstellungen.json; {name} und {firma} werden in allen Texten ersetzt."""
+    """texte.json plus einstellungen.json; {name} and {firma} are filled in in all texts."""
     e = eintragen.einstellungen()
     t = {**lade_json("texte.json", {}), **{k: v for k, v in e.items() if k not in ("ki_befehl", "port")}}
     for k, v in t.items():
@@ -62,9 +62,9 @@ def protokoll(text: str) -> None:
         pass
 
 
-# ------------------------------------------------------------------ Hoerer
+# ------------------------------------------------------------------ Hoerer  (mic listener)
 class Hoerer:
-    """Startet ./hoeren (Mac-Mikro -> Transkript) und meldet Zeilen an den Zustand."""
+    """Starts ./hoeren (Mac mic -> transcript) and passes its lines to the state."""
 
     def __init__(self, zustand: "Zustand"):
         self.z = zustand
@@ -81,9 +81,10 @@ class Hoerer:
             self.stop_intern(warten=2)
             bin_ = HIER / "hoeren"
             if not bin_.exists():
-                self.z.setze(mikro="hoeren fehlt: swiftc -O hoeren.swift -o hoeren")
+                self.z.setze(mikro="hoeren is missing: swiftc -O hoeren.swift -o hoeren")
                 return False
-            cmd = [str(bin_), "--stille", str(stille), "--max", str(maximal)]
+            cmd = [str(bin_), "--stille", str(stille), "--max", str(maximal),
+                   "--sprache", str(self.z.texte.get("sprache") or "en-US")]
             geraet = self.z.texte.get("mikro_geraet")
             if geraet:
                 cmd += ["--geraet", str(geraet)]
@@ -91,11 +92,11 @@ class Hoerer:
                 self.proz = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                              stderr=subprocess.DEVNULL, text=True, bufsize=1)
             except OSError as ex:
-                self.z.setze(mikro=f"hoeren startet nicht: {ex}")
+                self.z.setze(mikro=f"hoeren does not start: {ex}")
                 return False
             self.zweck = zweck
             self.final = None
-            self.z.setze(mikro="startet", transkript="", pegel=-100)
+            self.z.setze(mikro="starting", transkript="", pegel=-100)
             threading.Thread(target=self._lesen, args=(self.proz, zweck), daemon=True).start()
             return True
 
@@ -107,7 +108,7 @@ class Hoerer:
                 continue
             t = m.get("t")
             if t == "bereit":
-                self.z.setze(mikro="bereit: " + str(m.get("geraet", "")))
+                self.z.setze(mikro="ready: " + str(m.get("geraet", "")))
             elif t == "hinweis":
                 self.z.setze(mikro=str(m.get("text", "")))
             elif t == "pegel":
@@ -115,15 +116,15 @@ class Hoerer:
             elif t == "zwischen":
                 self.z.setze(transkript=m.get("text", ""))
             elif t == "fehler":
-                self.z.setze(mikro="FEHLER: " + str(m.get("text", "")))
+                self.z.setze(mikro="ERROR: " + str(m.get("text", "")))
                 protokoll("hoeren: " + str(m.get("text", "")))
             elif t == "final":
                 self.final = m
-                self.z.setze(transkript=m.get("text", ""), mikro="aus", pegel=-100)
+                self.z.setze(transkript=m.get("text", ""), mikro="off", pegel=-100)
                 self.z.hoerer_fertig(zweck, m)
         proz.wait()
         if self.final is None:
-            self.z.setze(mikro="aus", pegel=-100)
+            self.z.setze(mikro="off", pegel=-100)
             self.z.hoerer_fertig(zweck, {"text": self.z.lese("transkript"), "grund": "abbruch"})
 
     def stop_intern(self, warten: float = 8) -> dict | None:
@@ -148,7 +149,7 @@ class Hoerer:
             return self.stop_intern()
 
 
-# ------------------------------------------------------------------ Zustand
+# ------------------------------------------------------------------ Zustand  (state)
 class Zustand:
     PHASEN = ("liste", "anruf", "ansage", "aufnahme", "diktat", "pruefen")
 
@@ -160,7 +161,7 @@ class Zustand:
         self.texte = texte_laden()
         self.d = {
             "phase": "liste", "modus": "diktat", "aktiv": None, "anruf": None,
-            "transkript": "", "gespraech": "", "pegel": -100, "mikro": "aus",
+            "transkript": "", "gespraech": "", "pegel": -100, "mikro": "off",
             "meldung": "", "glaettung_laeuft": [],
         }
         alt = eintragen.zustand_laden()
@@ -168,13 +169,13 @@ class Zustand:
             if k in alt:
                 self.d[k] = alt[k]
         if self.d["phase"] in ("diktat", "aufnahme"):
-            # Mikro laeuft nach Neustart nicht mehr: sauber auf Pruefen
+            # the mic is not running after a restart: fall back cleanly to review
             self.d["phase"] = "pruefen" if self.d["phase"] == "diktat" else "anruf"
         self.liste = {}
         self.hoerer = Hoerer(self)
         self.liste_neu()
 
-    # --- Grundfunktionen
+    # --- Basics
     def lese(self, k):
         with self.lock:
             return self.d.get(k)
@@ -213,7 +214,7 @@ class Zustand:
             if q in self.abos:
                 self.abos.remove(q)
 
-    # --- Liste
+    # --- List
     def liste_neu(self) -> None:
         anzahl = int(self.texte.get("anzahl_neu", 40))
         weg = uebersprungen_heute()
@@ -222,7 +223,7 @@ class Zustand:
         except Exception as ex:
             protokoll(f"tagesliste: {ex}")
             l = {"datum": date.today().isoformat(), "wiedervorlage": [], "nochmal": [], "neu": [], "erledigt": []}
-        # Heute uebersprungene Leads raus; "neu" wird aus den Nachruecken wieder aufgefuellt
+        # drop leads skipped today; "neu" is refilled from the ones further down
         for teil in ("wiedervorlage", "nochmal", "neu"):
             l[teil] = [e for e in l.get(teil, []) if e["id"] not in weg]
         l["neu"] = l["neu"][:anzahl]
@@ -249,7 +250,7 @@ class Zustand:
     def _infos_holen(self, leads: list[dict]) -> None:
         try:
             n = infos.holen(leads)
-            protokoll(f"infos: {n} Websites nachgeholt")
+            protokoll(f"infos: {n} websites fetched")
         except Exception as ex:
             protokoll(f"infos: {ex!r}")
         finally:
@@ -279,34 +280,34 @@ class Zustand:
                 for e in self.liste.get(teil, []):
                     if e["id"] == id_:
                         return e
-        # nicht in der Tagesliste: direkt aus leads.json
+        # not on today's list: straight from leads.json
         for x in eintragen.leads_laden():
             if x.get("id") == id_:
-                return tagesliste.eintrag(x, "Direkt", eintragen.anrufe_je_lead().get(id_, []))
+                return tagesliste.eintrag(x, "Direct", eintragen.anrufe_je_lead().get(id_, []))
         return None
 
     def ueberspringen(self, id_: str) -> None:
-        """Lead fuer heute aus der Liste nehmen. Kein Anruf, kein Log-Eintrag; morgen ist er wieder da."""
+        """Take a lead off the list for today. No call, no log entry; it is back tomorrow."""
         if not id_:
             return
         with self.lock:
             if self.d.get("aktiv") and self.d["aktiv"].get("id") == id_ and self.d.get("phase") != "liste":
-                raise ValueError("Lead ist gerade im Anruf")
+                raise ValueError("This lead is on a call right now")
         d = uebersprungen_laden()
         heute = date.today().isoformat()
         liste = d.get(heute, [])
         if id_ not in liste:
             liste.append(id_)
         UEBERSPRUNGEN.write_text(json.dumps({heute: liste}, ensure_ascii=False, indent=1), encoding="utf-8")
-        protokoll(f"uebersprungen: {id_}")
+        protokoll(f"skipped: {id_}")
         self.liste_neu()
 
     def ueberspringen_zurueck(self) -> None:
-        """Alle heute uebersprungenen Leads wieder in die Liste holen."""
+        """Put all leads skipped today back on the list."""
         UEBERSPRUNGEN.write_text("{}", encoding="utf-8")
         self.liste_neu()
 
-    # --- Ablauf
+    # --- Call flow
     def start(self, id_: str, modus: str) -> bool:
         lead = self.lead_finden(id_)
         if not lead:
@@ -399,14 +400,14 @@ class Zustand:
             eintragen.log_anhaengen({"typ": "abbruch", "anruf_id": a.get("id"), "lead_id": a.get("lead_id"),
                                      "name": a.get("name"), "zeit": eintragen.jetzt_iso(),
                                      "transkript": self.lese("transkript") or ""})
-        self.setze(phase="liste", aktiv=None, anruf=None, transkript="", gespraech="", meldung="Abgebrochen, nichts eingetragen.")
+        self.setze(phase="liste", aktiv=None, anruf=None, transkript="", gespraech="", meldung="Cancelled, nothing saved.")
 
     def speichern(self, f: dict) -> dict:
         self.hoerer.stop()
         with self.lock:
             a = dict(self.d.get("anruf") or {})
         if not a:
-            return {"ok": False, "fehler": "kein Anruf aktiv"}
+            return {"ok": False, "fehler": "no active call"}
         a["ergebnis"] = f.get("ergebnis") or a.get("ergebnis") or "nein"
         a["diktat"] = str(f.get("diktat") or self.lese("transkript") or "").strip()
         if self.lese("gespraech"):
@@ -427,16 +428,16 @@ class Zustand:
                 "nummer": tagesliste.tel_e164(str(w.get("nummer") or "")),
                 "frage": self.texte.get("whatsapp_frage", ""),
                 "umfang": self.texte.get("whatsapp_umfang", ""),
-                "beleg": "Transkript" if a.get("gespraech") else "Diktat",
+                "beleg": "transcript" if a.get("gespraech") else "dictation",
             }
         else:
             a["whatsapp"] = None
         a["zeit_ende"] = eintragen.jetzt_iso()
         erg = eintragen.anruf_eintragen(a)
         protokoll(f"gespeichert {a['name']}: {a['ergebnis']} -> {erg}")
-        meldung = f"{a['name']}: {eintragen.ERGEBNIS_TEXT.get(a['ergebnis'], a['ergebnis'])} gespeichert"
+        meldung = f"{a['name']}: {eintragen.ERGEBNIS_TEXT.get(a['ergebnis'], a['ergebnis'])} saved"
         if not erg.get("leads_ok"):
-            meldung += " (leads.json nicht aktualisiert, steht im Log)"
+            meldung += " (leads.json not updated, it is in the log)"
         if eintragen.einstellungen().get("ki_befehl") and (a["diktat"] or a.get("gespraech") or (a["whatsapp"] and a["whatsapp"].get("ok"))):
             with self.lock:
                 self.d["glaettung_laeuft"] = list(self.d.get("glaettung_laeuft", [])) + [a["id"]]
@@ -453,9 +454,9 @@ class Zustand:
             g = None
         if g:
             eintragen.glaettung_eintragen(a["id"], g)
-            protokoll(f"geglaettet {a['name']}")
+            protokoll(f"cleaned up {a['name']}")
         else:
-            protokoll(f"glaettung fehlgeschlagen {a['name']}")
+            protokoll(f"cleanup failed {a['name']}")
         with self.lock:
             self.d["glaettung_laeuft"] = [x for x in self.d.get("glaettung_laeuft", []) if x != a["id"]]
         self.liste_neu()
@@ -464,7 +465,7 @@ class Zustand:
         for n in self.nachfassen():
             if n["anruf_id"] == anruf_id:
                 eintragen.whatsapp_gesendet(anruf_id, n["lead_id"])
-                protokoll(f"whatsapp gesendet {n['name']}")
+                protokoll(f"whatsapp sent {n['name']}")
         self.liste_neu()
 
     def fuer_client(self) -> dict:
@@ -501,7 +502,7 @@ def handy_url(port: int) -> str:
 
 
 def qr_svg(port: int) -> bytes | None:
-    """QR-Code zur Handy-Adresse als SVG, ueber segno (uv, falls installiert), einmal erzeugt und in daten/ abgelegt."""
+    """QR code for the phone address as SVG, via segno (uv, if installed), made once and stored in daten/."""
     ziel = eintragen.DATEN / "handy-qr.svg"
     url = handy_url(port)
     if ziel.exists() and url in ziel.read_text(encoding="utf-8", errors="ignore"):
@@ -532,7 +533,7 @@ Z: Zustand
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
-    def log_message(self, fmt, *args):  # ruhig, nur Fehler ins Protokoll
+    def log_message(self, fmt, *args):  # quiet, only errors go to the log
         if args and str(args[1:2]) not in ("('200',)", "('204',)"):
             protokoll("http " + (fmt % args))
 
@@ -570,7 +571,7 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/qr.svg":
             svg = qr_svg(self.server.server_address[1])
             return self._send(200, svg, "image/svg+xml") if svg else self._send(404, b"", "text/plain")
-        return self._send(404, b"nicht da", "text/plain")
+        return self._send(404, b"not found", "text/plain")
 
     def _sse(self):
         self.send_response(200)
@@ -642,9 +643,9 @@ class Handler(BaseHTTPRequestHandler):
             elif akt == "ueberspringen_zurueck":
                 Z.ueberspringen_zurueck()
             else:
-                return self._json({"ok": False, "fehler": "unbekannt"}, 404)
+                return self._json({"ok": False, "fehler": "unknown"}, 404)
         except Exception as ex:
-            protokoll(f"FEHLER {akt}: {ex!r}")
+            protokoll(f"ERROR {akt}: {ex!r}")
             return self._json({"ok": False, "fehler": str(ex)}, 500)
         return self._json({"ok": True})
 
@@ -668,8 +669,8 @@ VORRANG = eintragen.DATEN / "anrufe-vorrang.json"
 
 
 def vorrang_eintraege() -> list[dict]:
-    """daten/anrufe-vorrang.json: [{id, telefon, hinweis, seit}], ganz oben in der Liste, mit eigener Nummer.
-    Faellt raus, sobald nach "seit" ein Anruf auf den Lead gespeichert ist."""
+    """daten/anrufe-vorrang.json: [{id, telefon, hinweis, seit}], top of the list, with its own number.
+    Drops out as soon as a call to the lead is saved after "seit"."""
     try:
         roh = json.loads(VORRANG.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
@@ -684,7 +685,7 @@ def vorrang_eintraege() -> list[dict]:
         if any(a.get("zeit_start", "") > seit for a in je.get(d, [])) or d not in leads:
             continue
         offen.append(v)
-        e = tagesliste.eintrag(leads[d], "Vorrang · " + (v.get("hinweis") or "neue Nummer"), je.get(d, []))
+        e = tagesliste.eintrag(leads[d], "Priority · " + (v.get("hinweis") or "new number"), je.get(d, []))
         if v.get("telefon"):
             e["tel"], e["tel_anzeige"] = tagesliste.tel_e164(v["telefon"]), tagesliste.tel_anzeige(v["telefon"])
         aus.append(e)
@@ -696,7 +697,7 @@ def vorrang_eintraege() -> list[dict]:
 def eigene_ip() -> str:
     try:
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        s.connect(("10.254.254.254", 80))  # UDP: sendet nichts, fragt nur die Route ab
+        s.connect(("10.254.254.254", 80))  # UDP: sends nothing, only looks up the route
         ip = s.getsockname()[0]
         s.close()
         return ip
@@ -714,14 +715,14 @@ def main() -> int:
     if not eintragen.LEADS.exists():
         import leads_import
         quelle = HIER / "leads.csv" if (HIER / "leads.csv").exists() else HIER / "beispiel" / "leads.csv"
-        print(f"Noch keine Leads, importiere {quelle.relative_to(HIER)}: {leads_import.importieren(str(quelle))}")
+        print(f"No leads yet, importing {quelle.relative_to(HIER)}: {leads_import.importieren(str(quelle))}")
     Z = Zustand()
     srv = ThreadingHTTPServer(("0.0.0.0", port), Handler)
     srv.daemon_threads = True
-    print(f"Anrufsystem laeuft.")
-    print(f"  Handy:   {handy_url(port)}    oder  http://{eigene_ip()}:{port}/")
+    print("Anrufe is running.")
+    print(f"  Phone:   {handy_url(port)}    or  http://{eigene_ip()}:{port}/")
     print(f"  Mac:     http://localhost:{port}/schreibtisch")
-    print(f"  Zahlen:  http://localhost:{port}/auswertung")
+    print(f"  Stats:   http://localhost:{port}/auswertung")
     print(f"  Log:     {PROTOKOLL}")
     protokoll(f"server start port {port}")
     try:

@@ -1,12 +1,14 @@
-/* Anrufe: gemeinsame Logik fuer Handy und Mac. Zustand kommt vom Server (/api/zustand),
-   Aenderungen per Server-Sent Events (/api/ereignisse), Aktionen per POST /api/<aktion>.
-   Grundsatz der Oberflaeche: je Schritt ein gefuellter Knopf, alles Weitere erst auf Klick. */
+/* Anrufe: shared logic for phone and Mac. State comes from the server (/api/zustand),
+   changes via Server-Sent Events (/api/ereignisse), actions via POST /api/<action>.
+   UI rule: one filled button per step, everything else only on click.
+   Language: all visible strings are in this file and web/*.html; dates follow "sprache" in einstellungen.json. */
 const MODE = document.body.dataset.mode;
 let Z = null, gez = { phase: null, id: null, v: -1 };
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const idq = s => esc(s).replace(/'/g, "\\'");
-const ERG = { interesse: 'Interesse', nein: 'Nein', nicht_erreicht: 'Nicht erreicht', spaeter: 'Später' };
+const ERG = { interesse: 'Interested', nein: 'No', nicht_erreicht: 'Not reached', spaeter: 'Later' };
+const SPRACHE = () => (Z && Z.texte && Z.texte.sprache) || 'en-US';
 
 async function lade() { try { const r = await fetch('/api/zustand', { cache: 'no-store' }); Z = await r.json(); render(); } catch (e) { } }
 function sse() { const es = new EventSource('/api/ereignisse'); es.onmessage = () => lade(); es.onerror = () => { es.close(); setTimeout(sse, 2000); }; }
@@ -22,123 +24,123 @@ function startAnruf(id) {
   return true;
 }
 function dauer(iso) { if (!iso) return ''; const s = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000)); return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2); }
-function datumLang() { return new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }); }
-function zeitKurz(z) { return z ? z.slice(8, 10) + '.' + z.slice(5, 7) + '. ' + z.slice(11, 16) : ''; }  // "2026-12-07 10:12" -> "07.12. 10:12"
+function datumLang() { return new Date().toLocaleDateString(SPRACHE(), { weekday: 'long', day: 'numeric', month: 'long' }); }
+function zeitKurz(z) { return z ? new Date(z.replace(' ', 'T')).toLocaleString(SPRACHE(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''; }  // "2026-12-07 10:12" -> "Dec 7, 10:12 AM"
 function offeneLeads() { const L = Z.liste || {}; return [].concat(L.wiedervorlage || [], L.nochmal || [], L.neu || []); }
 function heuteSatz() {
   const e = (Z.liste && Z.liste.erledigt) || [];
-  if (!e.length) return 'Heute noch kein Anruf';
+  if (!e.length) return 'No calls yet today';
   const erreicht = e.filter(l => l.letzter && l.letzter.ergebnis !== 'nicht_erreicht').length;
   const interesse = e.filter(l => l.letzter && l.letzter.ergebnis === 'interesse').length;
-  return 'Heute ' + e.length + (e.length === 1 ? ' Anruf, ' : ' Anrufe, ') + erreicht + ' erreicht, ' + interesse + ' mit Interesse';
+  return 'Today ' + e.length + (e.length === 1 ? ' call, ' : ' calls, ') + erreicht + ' reached, ' + interesse + ' interested';
 }
 
-/* ---------- Bausteine ---------- */
+/* ---------- Building blocks ---------- */
 function leadMeta(l) { return [l.branche, l.ort].filter(Boolean).map(esc).join(' · '); }
 function ergMarke(e) { return '<span class="erg ' + esc(e || '') + '"></span>' + esc(ERG[e] || e || ''); }
-function anlass(l) { return l.grund && l.grund !== 'Neu' ? '<span class="marker">' + esc(l.grund) + '</span>' : ''; }
-function zuletzt(l) { return l.letzter ? 'Zuletzt ' + zeitKurz(l.letzter.zeit) + ': ' + esc(ERG[l.letzter.ergebnis] || l.letzter.ergebnis) + (l.letzter.diktat ? ' · „' + esc(l.letzter.diktat) + '“' : '') : ''; }
-/* Aufklapper, der sein Auf/Zu ueber das Neuzeichnen hinweg behaelt */
+function anlass(l) { return l.grund && l.grund !== 'New' ? '<span class="marker">' + esc(l.grund) + '</span>' : ''; }
+function zuletzt(l) { return l.letzter ? 'Last ' + zeitKurz(l.letzter.zeit) + ': ' + esc(ERG[l.letzter.ergebnis] || l.letzter.ergebnis) + (l.letzter.diktat ? ' · “' + esc(l.letzter.diktat) + '”' : '') : ''; }
+/* Expander that keeps its open/closed state across redraws */
 const auf = {};
 function det(id, titel, inhalt) {
   return '<details id="' + id + '"' + (auf[id] ? ' open' : '') + ' ontoggle="auf[this.id]=this.open"><summary>' + titel + '</summary>' + inhalt + '</details>';
 }
 function ergebnisRaster() {
-  return '<div class="ausgang">' + [['interesse', 'will mehr wissen'], ['spaeter', 'nochmal anrufen'], ['nein', 'kein Bedarf'], ['nicht_erreicht', 'keiner dran']].map(([k, t]) =>
+  return '<div class="ausgang">' + [['interesse', 'wants to know more'], ['spaeter', 'call again'], ['nein', 'no need'], ['nicht_erreicht', 'nobody picked up']].map(([k, t]) =>
     '<button class="btn" onclick="post(\'ergebnis\',{ergebnis:\'' + k + '\'})"><span class="erg ' + k + '"></span>' + ERG[k] + '<small>' + t + '</small></button>').join('') + '</div>';
 }
 function waVorlage(n) {
   const v = Z.texte.whatsapp_vorlage || ''; if (!v) return '';
   const p = (n.von || '').split(',')[0].trim();
-  const gruss = /^(Frau|Herr) /.test(p) ? 'Guten Tag ' + p : 'Guten Tag';
+  const gruss = /^(Mr|Mrs|Ms|Dr)\.? /.test(p) ? 'Hi ' + p : 'Hi';
   return v.replace('{gruss}', gruss);
 }
 function nachfassenKarte(n) {
   const vorlage = !n.entwurf && !n.laeuft;
   const text = n.entwurf || (vorlage ? waVorlage(n) : '');
   const wa = 'https://wa.me/' + n.nummer.replace(/\D/g, '') + (text ? '?text=' + encodeURIComponent(text) : '');
-  let s = '<div class="nf"><div class="zn">WhatsApp an ' + esc(n.name) + '</div><div class="mut klein">' + esc(n.von) + ' · ' + esc(n.nummer) + '</div>';
-  if (text) s += det('nf-' + n.anruf_id, 'Text ansehen', '<div class="wa-text">' + esc(text) + '</div>' + (vorlage ? '<p class="mut klein">' + esc(Z.texte.whatsapp_vorlage_hinweis || 'Vorlage') + '</p>' : ''));
-  else s += '<p class="mut klein">' + (n.laeuft ? 'Der Text wird gerade geschrieben …' : 'Kein Entwurf. Text selbst schreiben.') + '</p>';
-  return s + '<div class="paar"><a class="btn haupt" href="' + wa + '">WhatsApp öffnen</a><button class="btn" onclick="post(\'whatsapp_gesendet\',{anruf_id:\'' + n.anruf_id + '\'})">Ist gesendet</button></div></div>';
+  let s = '<div class="nf"><div class="zn">WhatsApp to ' + esc(n.name) + '</div><div class="mut klein">' + esc(n.von) + ' · ' + esc(n.nummer) + '</div>';
+  if (text) s += det('nf-' + n.anruf_id, 'Show text', '<div class="wa-text">' + esc(text) + '</div>' + (vorlage ? '<p class="mut klein">' + esc(Z.texte.whatsapp_vorlage_hinweis || 'Template') + '</p>' : ''));
+  else s += '<p class="mut klein">' + (n.laeuft ? 'The text is being written …' : 'No draft. Write the text yourself.') + '</p>';
+  return s + '<div class="paar"><a class="btn haupt" href="' + wa + '">Open WhatsApp</a><button class="btn" onclick="post(\'whatsapp_gesendet\',{anruf_id:\'' + n.anruf_id + '\'})">Mark as sent</button></div></div>';
 }
 function erledigtZeilen() {
   const e = (Z.liste && Z.liste.erledigt) || [];
   return e.map(l => '<div class="z"><span class="nr">' + esc(l.letzter ? l.letzter.zeit.slice(11) : '') + '</span><div class="zm"><div class="zn">' + esc(l.name) + '</div><div class="mut klein">' + ergMarke((l.letzter || {}).ergebnis) + (l.letzter && l.letzter.diktat ? ' · ' + esc(l.letzter.diktat) : '') + '</div></div></div>').join('');
 }
 
-/* ---------- Handy ---------- */
+/* ---------- Phone ---------- */
 function hListe() {
   const L = Z.liste || {}, nf = L.nachfassen || [], alle = offeneLeads(), erl = L.erledigt || []; let s = '';
   if (Z.meldung) s += '<p class="meld">' + esc(Z.meldung) + '</p>';
   s += '<p class="mut klein">' + heuteSatz() + '</p>';
   if (!erl.length && Z.texte.zeiten_hinweis) s += '<p class="mut klein">' + esc(Z.texte.zeiten_hinweis) + '</p>';
-  if (nf.length) s += '<h2>Noch zu schicken</h2>' + nf.map(nachfassenKarte).join('');
-  if (!alle.length) s += '<p class="leer">Die Liste ist für heute leer.</p>';
+  if (nf.length) s += '<h2>Still to send</h2>' + nf.map(nachfassenKarte).join('');
+  if (!alle.length) s += '<p class="leer">The list is empty for today.</p>';
   else {
     const l = alle[0], n = [anlass(l), esc(l.notiz), zuletzt(l)].filter(Boolean);
-    s += '<h2>Als Nächstes</h2><div class="name">' + esc(l.name) + '</div><div class="mut">' + leadMeta(l) + '</div>' + (n.length ? '<div class="klein notizen">' + n.join('<br>') + '</div>' : '');
-    /* Liegt noch eine WhatsApp offen, ist die zuerst dran: dann ist der Anruf-Knopf nur Umriss */
-    s += '<a class="btn ' + (nf.length ? '' : 'haupt ') + 'voll tel" href="tel:' + esc(l.tel) + '" onclick="return startAnruf(\'' + idq(l.id) + '\')">Anrufen ' + esc(l.tel_anzeige) + '</a>';
-    s += '<div class="neben"><button class="leise" onclick="post(\'ueberspringen\',{id:\'' + idq(l.id) + '\'})">Heute überspringen</button></div>';
-    s += '<div class="chips modus"><span class="chip' + (Z.modus === 'diktat' ? ' an' : '') + '" onclick="post(\'modus\',{modus:\'diktat\'})">Diktat danach</span><span class="chip' + (Z.modus === 'ansage' ? ' an' : '') + '" onclick="post(\'modus\',{modus:\'ansage\'})">Mit Ansage aufnehmen</span></div>';
+    s += '<h2>Up next</h2><div class="name">' + esc(l.name) + '</div><div class="mut">' + leadMeta(l) + '</div>' + (n.length ? '<div class="klein notizen">' + n.join('<br>') + '</div>' : '');
+    /* If a WhatsApp is still waiting, it comes first: then the call button is outline only */
+    s += '<a class="btn ' + (nf.length ? '' : 'haupt ') + 'voll tel" href="tel:' + esc(l.tel) + '" onclick="return startAnruf(\'' + idq(l.id) + '\')">Call ' + esc(l.tel_anzeige) + '</a>';
+    s += '<div class="neben"><button class="leise" onclick="post(\'ueberspringen\',{id:\'' + idq(l.id) + '\'})">Skip today</button></div>';
+    s += '<div class="chips modus"><span class="chip' + (Z.modus === 'diktat' ? ' an' : '') + '" onclick="post(\'modus\',{modus:\'diktat\'})">Dictate after</span><span class="chip' + (Z.modus === 'ansage' ? ' an' : '') + '" onclick="post(\'modus\',{modus:\'ansage\'})">Record with notice</span></div>';
     if (Z.modus === 'ansage') s += '<p class="mut klein">' + esc(Z.texte.ansage_hinweis || '') + '</p>';
-    if (alle.length > 1) s += '<h2>Danach</h2>' + alle.slice(1).map((x, i) => '<div class="z"><span class="nr">' + (i + 2) + '</span><div class="zm"><div class="zn">' + esc(x.name) + '</div><div class="mut klein">' + esc(x.ort || x.branche) + (anlass(x) ? ' · ' + anlass(x) : '') + '</div></div><a class="tel-nr" href="tel:' + esc(x.tel) + '" onclick="return startAnruf(\'' + idq(x.id) + '\')">' + esc(x.tel_anzeige) + '</a></div>').join('');
+    if (alle.length > 1) s += '<h2>After that</h2>' + alle.slice(1).map((x, i) => '<div class="z"><span class="nr">' + (i + 2) + '</span><div class="zm"><div class="zn">' + esc(x.name) + '</div><div class="mut klein">' + esc(x.ort || x.branche) + (anlass(x) ? ' · ' + anlass(x) : '') + '</div></div><a class="tel-nr" href="tel:' + esc(x.tel) + '" onclick="return startAnruf(\'' + idq(x.id) + '\')">' + esc(x.tel_anzeige) + '</a></div>').join('');
   }
-  if (L.uebersprungen) s += '<p class="mut klein" style="margin-top:14px">' + L.uebersprungen + ' heute übersprungen · <a href="#" onclick="post(\'ueberspringen_zurueck\');return false">zurückholen</a></p>';
-  if (erl.length) s += det('erledigt', 'Heute erledigt (' + erl.length + ')', erledigtZeilen());
+  if (L.uebersprungen) s += '<p class="mut klein" style="margin-top:14px">' + L.uebersprungen + ' skipped today · <a href="#" onclick="post(\'ueberspringen_zurueck\');return false">bring back</a></p>';
+  if (erl.length) s += det('erledigt', 'Done today (' + erl.length + ')', erledigtZeilen());
   return s;
 }
 function hKopf(l) {
-  const n = [esc(l.notiz), l.ansprechpartner ? 'Ansprechpartner: ' + esc(l.ansprechpartner) : '', zuletzt(l)].filter(Boolean);
+  const n = [esc(l.notiz), l.ansprechpartner ? 'Contact: ' + esc(l.ansprechpartner) : '', zuletzt(l)].filter(Boolean);
   return '<div class="name">' + esc(l.name) + '</div><div class="mut">' + leadMeta(l) + '</div>' + (n.length ? '<div class="klein notizen">' + n.join('<br>') + '</div>' : '');
 }
 function hAnruf() {
   const l = Z.aktiv, a = Z.anruf;
-  let s = '<h2>' + (a && a.einwilligung_aufnahme ? '<span class="punkt"></span> Aufnahme läuft' : 'Im Gespräch') + ' · <span id="timer">' + dauer(a && a.zeit_start) + '</span></h2>' + hKopf(l);
-  s += '<h2>Wie ist es ausgegangen?</h2>' + ergebnisRaster();
-  s += '<h2>Einwand gehört?</h2><div class="chips">' + (Z.karten || []).map(k => '<span class="chip' + (a && a.einwaende.includes(k.id) ? ' an' : '') + '" onclick="this.classList.toggle(\'an\');post(\'einwand\',{karte:\'' + k.id + '\'})">' + esc(k.titel) + '</span>').join('') + '</div>';
-  return s + '<div class="neben"><button class="leise" onclick="if(confirm(\'Anruf verwerfen? Er wird nur als Abbruch notiert.\'))post(\'abbrechen\')">Falsche Nummer, Anruf abbrechen</button></div>';
+  let s = '<h2>' + (a && a.einwilligung_aufnahme ? '<span class="punkt"></span> Recording' : 'On the call') + ' · <span id="timer">' + dauer(a && a.zeit_start) + '</span></h2>' + hKopf(l);
+  s += '<h2>How did it go?</h2>' + ergebnisRaster();
+  s += '<h2>Heard an objection?</h2><div class="chips">' + (Z.karten || []).map(k => '<span class="chip' + (a && a.einwaende.includes(k.id) ? ' an' : '') + '" onclick="this.classList.toggle(\'an\');post(\'einwand\',{karte:\'' + k.id + '\'})">' + esc(k.titel) + '</span>').join('') + '</div>';
+  return s + '<div class="neben"><button class="leise" onclick="if(confirm(\'Discard this call? It is only logged as cancelled.\'))post(\'abbrechen\')">Wrong number, cancel call</button></div>';
 }
 function hAnsage() {
-  return '<h2>Ansage vorlesen · ' + esc(Z.aktiv ? Z.aktiv.name : '') + '</h2><div class="ansage">' + esc(Z.texte.ansage || '') + '</div>' +
-    '<button class="btn haupt voll" onclick="post(\'ja_erhalten\')">Ja erhalten, Aufnahme starten</button><button class="btn voll" onclick="post(\'ohne_aufnahme\')">Kein Ja, ohne Aufnahme weiter</button>' +
-    '<p class="mut klein" style="margin-top:14px">' + esc(Z.texte.ansage_hinweis || '') + '</p><div class="neben"><button class="leise" onclick="post(\'abbrechen\')">Abbrechen</button></div>';
+  return '<h2>Read the notice · ' + esc(Z.aktiv ? Z.aktiv.name : '') + '</h2><div class="ansage">' + esc(Z.texte.ansage || '') + '</div>' +
+    '<button class="btn haupt voll" onclick="post(\'ja_erhalten\')">Got a yes, start recording</button><button class="btn voll" onclick="post(\'ohne_aufnahme\')">No yes, continue without recording</button>' +
+    '<p class="mut klein" style="margin-top:14px">' + esc(Z.texte.ansage_hinweis || '') + '</p><div class="neben"><button class="leise" onclick="post(\'abbrechen\')">Cancel</button></div>';
 }
 function hDiktat() {
   const l = Z.aktiv, a = Z.anruf || {};
-  return '<h2>Diktat · ' + esc(l ? l.name : '') + ' · ' + ergMarke(a.ergebnis) + '</h2><div class="name">Jetzt ins Mac-Mikro sprechen</div><p class="mut" style="margin-top:8px">' + esc(Z.texte.diktat_tipp || '') + '</p>' +
+  return '<h2>Dictation · ' + esc(l ? l.name : '') + ' · ' + ergMarke(a.ergebnis) + '</h2><div class="name">Speak into the Mac mic now</div><p class="mut" style="margin-top:8px">' + esc(Z.texte.diktat_tipp || '') + '</p>' +
     '<div class="pegel"><i id="pg"></i></div><div class="tx" id="tx">' + esc(Z.transkript || '…') + '</div>' +
-    '<button class="btn haupt voll" onclick="post(\'diktat_stopp\')">Fertig</button>' +
-    '<p class="mut klein" style="margin-top:10px">Stoppt von selbst nach ' + (Z.texte.stille_sekunden || 4) + ' Sekunden Stille. Mikro: <span id="mk">' + esc(Z.mikro) + '</span></p>' +
-    '<div class="neben"><button class="leise" onclick="post(\'diktat_nochmal\')">Nochmal von vorn</button><button class="leise" onclick="post(\'diktat_ueberspringen\')">Ohne Diktat weiter</button></div>';
+    '<button class="btn haupt voll" onclick="post(\'diktat_stopp\')">Done</button>' +
+    '<p class="mut klein" style="margin-top:10px">Stops by itself after ' + (Z.texte.stille_sekunden || 4) + ' seconds of silence. Mic: <span id="mk">' + esc(Z.mikro) + '</span></p>' +
+    '<div class="neben"><button class="leise" onclick="post(\'diktat_nochmal\')">Start over</button><button class="leise" onclick="post(\'diktat_ueberspringen\')">Continue without dictation</button></div>';
 }
-/* Pruefen: vorn steht nur, was zu diesem Ergebnis gehoert. Der Rest liegt unter "Mehr angeben",
-   bleibt aber im Formular, damit speichern() immer dieselben Felder findet. */
+/* Review: up front only what belongs to this result. The rest sits under "More details",
+   but stays in the form so speichern() always finds the same fields. */
 function hPruefen() {
   const l = Z.aktiv, a = Z.anruf || {}, erg = a.ergebnis || '';
   const chips = (name, arr, multi) => '<div class="chips" data-f="' + name + '" data-multi="' + (multi ? 1 : 0) + '">' + arr.map(([v, t]) => '<span class="chip" data-v="' + esc(v) + '">' + esc(t) + '</span>').join('') + '</div>';
   const h = new Date(); const d = n => { const x = new Date(h.getTime() + n * 86400000); return x.toISOString().slice(0, 10); };
   const B = {
-    grund: '<h2>Warum nicht erreicht?</h2>' + chips('grund', [['keiner_ran', 'Keiner ran'], ['besetzt', 'Besetzt'], ['mailbox', 'Mailbox'], ['nummer_falsch', 'Nummer falsch'], ['geschlossen', 'Geschlossen?']], false),
-    wer: '<h2>Wer war dran?</h2>' + chips('rolle', [['Inhaber', 'Inhaber'], ['Chef', 'Chef / Leitung'], ['Mitarbeiter', 'Mitarbeiter'], ['unbekannt', 'Unbekannt']], false),
-    wa: '<h2>WhatsApp erlaubt?</h2>' + chips('wa', [['ok', 'Ja, Nummer bekommen'], ['nein', 'Nein oder nicht gefragt'], ['optout', 'Will keine Nachrichten']], false) +
-      '<div id="wablock" style="display:none"><input type="tel" id="wanr" placeholder="WhatsApp-Nummer" value="' + (l && /^\+491[5-7]/.test(l.tel) ? esc(l.tel) : '') + '"><p class="mut klein">Die Erlaubnis wird mit Zeit und Name gespeichert.</p></div>',
-    wv: '<h2>Wann wieder anrufen?</h2>' + chips('wv', [['', 'Gar nicht'], [d(1), 'Morgen'], [d(3), 'In 3 Tagen'], [d(7), 'Nächste Woche'], [d(14), 'In 2 Wochen']], false) + '<input type="date" id="wvdat" aria-label="Anderes Datum">',
-    einw: '<h2>Einwände gehört</h2>' + chips('einwaende', (Z.karten || []).map(k => [k.id, k.titel]), true),
+    grund: '<h2>Why not reached?</h2>' + chips('grund', [['keiner_ran', 'No answer'], ['besetzt', 'Busy'], ['mailbox', 'Voicemail'], ['nummer_falsch', 'Wrong number'], ['geschlossen', 'Closed?']], false),
+    wer: '<h2>Who picked up?</h2>' + chips('rolle', [['Owner', 'Owner'], ['Manager', 'Manager'], ['Staff', 'Staff'], ['unbekannt', 'Unknown']], false),
+    wa: '<h2>WhatsApp allowed?</h2>' + chips('wa', [['ok', 'Yes, got a number'], ['nein', 'No, or not asked'], ['optout', 'Wants no messages']], false) +
+      '<div id="wablock" style="display:none"><input type="tel" id="wanr" placeholder="WhatsApp number" value="' + (l && l.tel ? esc(l.tel) : '') + '"><p class="mut klein">The permission is saved with time and name.</p></div>',
+    wv: '<h2>When to call again?</h2>' + chips('wv', [['', 'Never'], [d(1), 'Tomorrow'], [d(3), 'In 3 days'], [d(7), 'Next week'], [d(14), 'In 2 weeks']], false) + '<input type="date" id="wvdat" aria-label="Other date">',
+    einw: '<h2>Objections heard</h2>' + chips('einwaende', (Z.karten || []).map(k => [k.id, k.titel]), true),
   };
-  const titel = { wer: 'Rolle', wa: 'WhatsApp', wv: 'Wiedervorlage', einw: 'Einwände' };
+  const titel = { wer: 'Role', wa: 'WhatsApp', wv: 'Follow-up', einw: 'Objections' };
   const vorn = { spaeter: ['wv'], nicht_erreicht: ['grund'] }[erg] || ['wa'];
   const mehr = (erg === 'nicht_erreicht' ? ['wv'] : ['wer', 'wa', 'wv', 'einw']).filter(k => !vorn.includes(k));
-  let s = '<h2>Gesprächsnotiz</h2><div class="name">' + esc(l ? l.name : '') + '</div><div style="margin-top:6px">' + ergMarke(erg) + '</div>';
+  let s = '<h2>Call note</h2><div class="name">' + esc(l ? l.name : '') + '</div><div style="margin-top:6px">' + ergMarke(erg) + '</div>';
   if (erg !== 'nicht_erreicht') {
-    s += '<h2>Diktat</h2><textarea id="tx">' + esc(Z.transkript || '') + '</textarea><div class="neben"><button class="leise" onclick="post(\'diktat_nochmal\')">Nochmal diktieren</button></div>';
-    if (Z.gespraech) s += '<p class="mut klein">Gespräch aufgezeichnet (' + Z.gespraech.split(' ').length + ' Wörter), wird mit gespeichert.</p>';
-    s += '<h2>Mit wem gesprochen?</h2><input type="text" id="apname" placeholder="Name, falls genannt" autocomplete="off">';
+    s += '<h2>Dictation</h2><textarea id="tx">' + esc(Z.transkript || '') + '</textarea><div class="neben"><button class="leise" onclick="post(\'diktat_nochmal\')">Dictate again</button></div>';
+    if (Z.gespraech) s += '<p class="mut klein">Call recorded (' + Z.gespraech.split(' ').length + ' words), saved along with it.</p>';
+    s += '<h2>Who did you talk to?</h2><input type="text" id="apname" placeholder="Name, if given" autocomplete="off">';
   }
-  s += vorn.map(k => B[k]).join('') + '<button class="btn haupt voll" id="speichern" onclick="speichern()">Speichern</button>';
-  s += '<details><summary>Mehr angeben: ' + mehr.map(k => titel[k]).join(', ') + '</summary>' + mehr.map(k => B[k]).join('') + '</details>';
-  return s + '<div class="neben"><button class="leise" onclick="if(confirm(\'Wirklich verwerfen?\'))post(\'abbrechen\')">Verwerfen</button></div>';
+  s += vorn.map(k => B[k]).join('') + '<button class="btn haupt voll" id="speichern" onclick="speichern()">Save</button>';
+  s += '<details><summary>More details: ' + mehr.map(k => titel[k]).join(', ') + '</summary>' + mehr.map(k => B[k]).join('') + '</details>';
+  return s + '<div class="neben"><button class="leise" onclick="if(confirm(\'Really discard?\'))post(\'abbrechen\')">Discard</button></div>';
 }
 function initForm() {
   document.querySelectorAll('.chips[data-f]').forEach(g => {
@@ -163,55 +165,55 @@ async function speichern() {
   const a = Z.anruf || {}; const tx = $('#tx'); const name = $('#apname');
   const rolle = wert('rolle'); const ap = (rolle && rolle !== 'unbekannt' ? rolle : '') + (name && name.value.trim() ? (rolle && rolle !== 'unbekannt' ? ', ' : '') + name.value.trim() : '');
   const wa = wert('wa'); const wanr = $('#wanr');
-  if (wa === 'ok' && (!wanr || wanr.value.replace(/\D/g, '').length < 8)) { alert('WhatsApp-Nummer fehlt.'); return; }
+  if (wa === 'ok' && (!wanr || wanr.value.replace(/\D/g, '').length < 8)) { alert('WhatsApp number is missing.'); return; }
   const wvd = $('#wvdat');
-  const b = { ergebnis: a.ergebnis, diktat: tx ? tx.value : '', ansprechpartner: ap, einwaende: werte('einwaende'), nicht_erreicht_grund: wert('grund'), wiedervorlage: wvd && wvd.value ? wvd.value : wert('wv'), whatsapp: { ok: wa === 'ok', opt_out: wa === 'optout', von: ap || 'unbekannt', nummer: wanr ? wanr.value : '' } };
-  const btn = $('#speichern'); if (btn) { btn.textContent = 'Speichert …'; btn.disabled = true; }
+  const b = { ergebnis: a.ergebnis, diktat: tx ? tx.value : '', ansprechpartner: ap, einwaende: werte('einwaende'), nicht_erreicht_grund: wert('grund'), wiedervorlage: wvd && wvd.value ? wvd.value : wert('wv'), whatsapp: { ok: wa === 'ok', opt_out: wa === 'optout', von: ap || 'unknown', nummer: wanr ? wanr.value : '' } };
+  const btn = $('#speichern'); if (btn) { btn.textContent = 'Saving …'; btn.disabled = true; }
   await post('speichern', b);
 }
 
 /* ---------- Mac ---------- */
 function schritte(ph) {
   const ix = { liste: 0, ansage: 1, aufnahme: 1, anruf: 1, diktat: 2, pruefen: 3 }[ph] || 0;
-  return '<div class="schritte">' + ['Bereit', 'Anruf', 'Diktat', 'Prüfen'].map((x, i) => '<span' + (i === ix ? ' class="an"' : '') + '>' + x + '</span>').join('') + '</div>';
+  return '<div class="schritte">' + ['Ready', 'Call', 'Dictation', 'Review'].map((x, i) => '<span' + (i === ix ? ' class="an"' : '') + '>' + x + '</span>').join('') + '</div>';
 }
 function angaben(l) {
   let s = ''; const feld = (k, v) => { if (v) s += '<div class="feld"><span>' + k + '</span><div>' + v + '</div></div>'; };
-  feld('Anlass', anlass(l));
-  feld('Zuletzt', zuletzt(l).replace(/^Zuletzt /, ''));
-  feld('Kontakt', esc(l.ansprechpartner));
-  feld('Notiz', esc(l.notiz));
-  feld('Hinweis', (l.hinweise || []).map(esc).join('<br>'));
-  feld('Branche', esc(l.branche));
-  feld('Ort', esc(l.ort));
+  feld('Reason', anlass(l));
+  feld('Last call', zuletzt(l).replace(/^Last /, ''));
+  feld('Contact', esc(l.ansprechpartner));
+  feld('Note', esc(l.notiz));
+  feld('Heads-up', (l.hinweise || []).map(esc).join('<br>'));
+  feld('Industry', esc(l.branche));
+  feld('City', esc(l.ort));
   feld('Website', l.website ? '<a href="' + esc(/^https?:/.test(l.website) ? l.website : 'http://' + l.website) + '" target="_blank" rel="noopener">' + esc(l.website.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')) + '</a>' : '');
-  feld('Über sich', esc(l.info_text));
+  feld('About', esc(l.info_text));
   return s;
 }
 function leitfadenHtml() {
   const lf = Z.texte.leitfaden || []; if (!lf.length) return '';
   return (Z.texte.ziel ? '<p class="ziel"><span class="marker">' + esc(Z.texte.ziel) + '</span></p>' : '') + '<ol class="leitfaden">' + lf.map(x => '<li><div class="st">' + esc(x.schritt) + '</div><div class="sz">' + esc(x.satz) + '</div>' + (x.tipp ? '<div class="tp mut">' + esc(x.tipp) + '</div>' : '') + '</li>').join('') + '</ol>';
 }
-/* Laufende Werte (Uhr, Pegel, Mitschrift) stehen hier leer und kommen aus liveTeile(),
-   sonst wuerde das Blatt bei jedem Wort neu gezeichnet und ein Klick ginge verloren. */
+/* Live values (timer, level, transcript) are empty here and filled by liveTeile(),
+   otherwise the sheet would redraw on every word and a click could get lost. */
 function mPhase(ph, l, a) {
-  if (ph === 'liste') return '<p class="dran">Am Handy auf „Anrufen“ tippen. Diese Seite springt dann um.</p><div class="neben"><button class="leise" onclick="post(\'ueberspringen\',{id:\'' + idq(l.id) + '\'})">Heute überspringen</button></div>';
-  if (ph === 'ansage') return '<h2>Ansage vorlesen</h2><div class="ansage">' + esc(Z.texte.ansage || '') + '</div>';
-  if (ph === 'aufnahme') return '<h2><span class="punkt"></span> Aufnahme läuft · <span id="timer"></span></h2><div class="pegel"><i id="pg"></i></div><div class="tx" id="tx"></div><p class="mut klein">Mikro: <span id="mk"></span></p>';
-  if (ph === 'anruf') return '<h2>Im Gespräch · <span id="timer"></span></h2><p class="mut">Nach dem Auflegen das Ergebnis am Handy antippen.</p>';
-  if (ph === 'diktat') return '<h2>Diktat · ' + ergMarke(a.ergebnis) + '</h2><div class="gross">Jetzt sprechen</div><p class="mut">' + esc(Z.texte.diktat_tipp || '') + '</p><div class="pegel"><i id="pg"></i></div><div class="tx" id="tx"></div>' +
-    '<button class="btn haupt" onclick="post(\'diktat_stopp\')">Fertig</button><p class="mut klein" style="margin-top:10px">Stoppt von selbst nach ' + (Z.texte.stille_sekunden || 4) + ' Sekunden Stille. Mikro: <span id="mk"></span></p><div class="neben"><button class="leise" onclick="post(\'diktat_nochmal\')">Nochmal von vorn</button></div>';
-  return '<h2>Diktat · ' + ergMarke(a.ergebnis) + '</h2><div class="tx">' + esc(Z.transkript || 'Kein Diktat.') + '</div>' + (Z.gespraech ? '<p class="mut klein">Gespräch aufgezeichnet (' + Z.gespraech.split(' ').length + ' Wörter).</p>' : '') + '<p class="dran">Jetzt am Handy prüfen und speichern.</p>';
+  if (ph === 'liste') return '<p class="dran">Tap “Call” on your phone. This page switches over then.</p><div class="neben"><button class="leise" onclick="post(\'ueberspringen\',{id:\'' + idq(l.id) + '\'})">Skip today</button></div>';
+  if (ph === 'ansage') return '<h2>Read the notice</h2><div class="ansage">' + esc(Z.texte.ansage || '') + '</div>';
+  if (ph === 'aufnahme') return '<h2><span class="punkt"></span> Recording · <span id="timer"></span></h2><div class="pegel"><i id="pg"></i></div><div class="tx" id="tx"></div><p class="mut klein">Mic: <span id="mk"></span></p>';
+  if (ph === 'anruf') return '<h2>On the call · <span id="timer"></span></h2><p class="mut">After you hang up, tap the result on your phone.</p>';
+  if (ph === 'diktat') return '<h2>Dictation · ' + ergMarke(a.ergebnis) + '</h2><div class="gross">Speak now</div><p class="mut">' + esc(Z.texte.diktat_tipp || '') + '</p><div class="pegel"><i id="pg"></i></div><div class="tx" id="tx"></div>' +
+    '<button class="btn haupt" onclick="post(\'diktat_stopp\')">Done</button><p class="mut klein" style="margin-top:10px">Stops by itself after ' + (Z.texte.stille_sekunden || 4) + ' seconds of silence. Mic: <span id="mk"></span></p><div class="neben"><button class="leise" onclick="post(\'diktat_nochmal\')">Start over</button></div>';
+  return '<h2>Dictation · ' + ergMarke(a.ergebnis) + '</h2><div class="tx">' + esc(Z.transkript || 'No dictation.') + '</div>' + (Z.gespraech ? '<p class="mut klein">Call recorded (' + Z.gespraech.split(' ').length + ' words).</p>' : '') + '<p class="dran">Now review and save on your phone.</p>';
 }
 function mJetzt() {
   const ph = Z.phase, l = Z.aktiv || offeneLeads()[0], a = Z.anruf || {};
-  const kopf = '<div class="kopfz"><h2>' + (ph === 'liste' ? 'Als Nächstes anrufen' : 'Gesprächsnotiz') + '</h2>' + schritte(ph) + '</div>';
-  if (!l) return kopf + '<p class="leer">Die Liste ist für heute leer.</p>';
+  const kopf = '<div class="kopfz"><h2>' + (ph === 'liste' ? 'Call next' : 'Call note') + '</h2>' + schritte(ph) + '</div>';
+  if (!l) return kopf + '<p class="leer">The list is empty for today.</p>';
   const s = kopf + '<div class="name">' + esc(l.name) + '</div><div class="meta">' + leadMeta(l) + '</div><div class="tel-nr">' + esc(l.tel_anzeige) + '</div>';
-  if (ph === 'liste') return s + angaben(l) + mPhase(ph, l, a) + det('leitfaden', 'Leitfaden für das Gespräch', leitfadenHtml());
-  return s + mPhase(ph, l, a) + (ph === 'anruf' ? leitfadenHtml() : '') + det('angaben', 'Angaben zum Betrieb', angaben(l));
+  if (ph === 'liste') return s + angaben(l) + mPhase(ph, l, a) + det('leitfaden', 'Call script', leitfadenHtml());
+  return s + mPhase(ph, l, a) + (ph === 'anruf' ? leitfadenHtml() : '') + det('angaben', 'About the business', angaben(l));
 }
-/* Einwand antippen: im Gespraech wird er als gehoert vermerkt (und zeigt die Antwort), sonst klappt nur die Antwort auf */
+/* Tapping an objection: during a call it is marked as heard (and shows the answer), otherwise it only opens the answer */
 let offeneKarte = null;
 function karteKlick(id) {
   if (Z.anruf) { offeneKarte = null; return post('einwand', { karte: id }); }
@@ -221,17 +223,17 @@ function kartenHtml(a) {
   return (Z.karten || []).map(k => {
     const an = !!(a && a.einwaende && a.einwaende.includes(k.id)), offen = an || offeneKarte === k.id;
     return '<div class="karte' + (an ? ' an' : '') + '"><button class="kt" aria-expanded="' + offen + '" onclick="karteKlick(\'' + k.id + '\')">' + (a ? '<span class="box"></span>' : '') + esc(k.titel) + '</button>' +
-      (offen ? '<div class="ka">' + esc(k.antwort || 'Antwort fehlt noch.') + '</div>' + (k.hinweis ? '<div class="kh"><span class="marker">' + esc(k.hinweis) + '</span></div>' : '') : '') + '</div>';
+      (offen ? '<div class="ka">' + esc(k.antwort || 'No answer yet.') + '</div>' + (k.hinweis ? '<div class="kh"><span class="marker">' + esc(k.hinweis) + '</span></div>' : '') : '') + '</div>';
   }).join('');
 }
 function mNaechste() {
   const L = Z.liste || {}, alle = offeneLeads(), nf = L.nachfassen || [], erl = L.erledigt || [];
   const rest = Z.aktiv ? alle.filter(x => x.id !== Z.aktiv.id) : alle.slice(1);
-  let s = '<h2>Danach auf der Liste</h2>';
-  if (!rest.length) s += '<p class="mut">Sonst steht heute niemand mehr drauf.</p>';
-  else s += rest.slice(0, 7).map((l, i) => '<div class="z"><span class="nr">' + (i + 2) + '</span><span class="zn">' + esc(l.name) + '</span><span class="zb mut klein">' + esc(l.ort || l.branche) + (anlass(l) ? ' · ' + anlass(l) : '') + '</span><span class="tel-nr">' + esc(l.tel_anzeige) + '</span></div>').join('') + (rest.length > 7 ? '<p class="mut klein" style="margin-top:10px">und ' + (rest.length - 7) + ' weitere</p>' : '');
-  if (nf.length) s += det('nachfassen', 'WhatsApp noch zu schicken (' + nf.length + ')', nf.map(n => '<div class="z"><span class="zn">' + esc(n.name) + '</span><span class="zb mut klein">' + esc(n.von) + ' · ' + esc(n.nummer) + (n.laeuft ? ' · Text wird geschrieben' : '') + '</span></div>').join('') + '<p class="mut klein" style="margin-top:10px">Geschickt wird vom Handy aus.</p>');
-  if (erl.length) s += det('erledigt', 'Heute erledigt (' + erl.length + ')', erledigtZeilen());
+  let s = '<h2>Next on the list</h2>';
+  if (!rest.length) s += '<p class="mut">Nobody else on the list today.</p>';
+  else s += rest.slice(0, 7).map((l, i) => '<div class="z"><span class="nr">' + (i + 2) + '</span><span class="zn">' + esc(l.name) + '</span><span class="zb mut klein">' + esc(l.ort || l.branche) + (anlass(l) ? ' · ' + anlass(l) : '') + '</span><span class="tel-nr">' + esc(l.tel_anzeige) + '</span></div>').join('') + (rest.length > 7 ? '<p class="mut klein" style="margin-top:10px">and ' + (rest.length - 7) + ' more</p>' : '');
+  if (nf.length) s += det('nachfassen', 'WhatsApp still to send (' + nf.length + ')', nf.map(n => '<div class="z"><span class="zn">' + esc(n.name) + '</span><span class="zb mut klein">' + esc(n.von) + ' · ' + esc(n.nummer) + (n.laeuft ? ' · text being written' : '') + '</span></div>').join('') + '<p class="mut klein" style="margin-top:10px">Messages are sent from the phone.</p>');
+  if (erl.length) s += det('erledigt', 'Done today (' + erl.length + ')', erledigtZeilen());
   return s;
 }
 
@@ -252,7 +254,7 @@ function render() {
   document.body.dataset.phase = ph;
   if (MODE === 'handy') {
     const app = $('#app');
-    $('#kopfstatus').innerHTML = (Z.hoerer_laeuft ? '<span class="punkt"></span> Mikro läuft · ' : '') + esc(Z.zeit);
+    $('#kopfstatus').innerHTML = (Z.hoerer_laeuft ? '<span class="punkt"></span> Mic on · ' : '') + esc(Z.zeit);
     if (ph === 'pruefen') { if (neu) { app.innerHTML = hPruefen(); initForm(); window.scrollTo(0, 0); } }
     else if (live) { if (neu || (ph === 'anruf' && Z.v !== gez.v)) app.innerHTML = ph === 'diktat' ? hDiktat() : hAnruf(); liveTeile(); }
     else if (neu || Z.v !== gez.v) { app.innerHTML = ph === 'liste' ? hListe() : hAnsage(); if (neu) window.scrollTo(0, 0); }
@@ -261,7 +263,7 @@ function render() {
     $('#datum').textContent = datumLang();
     $('#zeit').textContent = Z.zeit;
     $('#st-mikro').hidden = !Z.hoerer_laeuft;
-    $('#stats').textContent = heuteSatz() + (nf ? ' · ' + nf + ' WhatsApp offen' : '');
+    $('#stats').textContent = heuteSatz() + (nf ? ' · ' + nf + ' WhatsApp to send' : '');
     setz('#jetzt', mJetzt()); setz('#karten', kartenHtml(live || ph === 'ansage' ? Z.anruf : null)); setz('#naechste', mNaechste());
     const me = $('#meldung'); me.textContent = Z.meldung || ''; me.hidden = !Z.meldung;
     if (Z.url_handy) $('#url').textContent = Z.url_handy;

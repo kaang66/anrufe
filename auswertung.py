@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Auswertung ueber alle Anrufe aus daten/anrufe.jsonl.
+"""Stats over all calls in daten/anrufe.jsonl.
 
-    python3 auswertung.py          # Zahlen im Terminal
-Im Server unter /auswertung als Seite, /api/auswertung als JSON.
+    python3 auswertung.py          # numbers in the terminal
+In the server: /auswertung as a page, /api/auswertung as JSON.
 """
 from __future__ import annotations
 
@@ -14,6 +14,9 @@ import eintragen
 
 ERG = ("interesse", "spaeter", "nein", "nicht_erreicht")
 ERG_TEXT = eintragen.ERGEBNIS_TEXT
+GRUND_TEXT = {"keiner_ran": "No answer", "besetzt": "Busy", "mailbox": "Voicemail",
+              "nummer_falsch": "Wrong number", "geschlossen": "Closed?"}
+MODUS_TEXT = {"diktat": "dictate after", "ansage": "record with notice"}
 
 
 def zahlen() -> dict:
@@ -100,22 +103,22 @@ def html() -> str:
             s += "<tr>" + "".join(f"<td>{r.get(c[0], '')}</td>" for c in spalten) + "</tr>"
         return s + "</table>"
 
-    sp = [("schluessel", ""), ("anrufe", "Anrufe"), ("erreicht", "Erreicht"), ("erreicht_q", "%"), ("interesse", "Interesse"), ("interesse_q", "% der Erreichten")]
-    body = f"""<p class="satz"><b>{z['gesamt']}</b> Anrufe, <b>{z['erreicht_q']} %</b> erreicht, <b>{z['interesse']}</b> mit Interesse ({z['interesse_q']} % der Erreichten). WhatsApp erlaubt: {z['whatsapp_ok']}, davon {z['whatsapp_gesendet']} gesendet.</p>
-<p class="mut">Ergebnisse: {', '.join(f"{ERG_TEXT[k]} {v}" for k, v in z['ergebnisse'].items())}. Mittlere Gesprächsdauer {z['dauer_mittel_s']} s. Modus: {z['modus']}.</p>"""
-    body += tab(z["einwaende"], [("einwand", "Einwand"), ("anzahl", "gehört"), ("davon_nein", "davon Nein")], "Einwände")
-    body += tab(z["stunden"], sp, "Nach Uhrzeit (beste Erreichbarkeit)")
-    body += tab(z["tage"], sp + [("whatsapp", "WhatsApp")], "Nach Tag")
-    body += tab(z["branchen"], sp, "Nach Branche")
-    body += tab(z["orte"], sp, "Nach Ort")
+    sp = [("schluessel", ""), ("anrufe", "Calls"), ("erreicht", "Reached"), ("erreicht_q", "%"), ("interesse", "Interested"), ("interesse_q", "% of reached")]
+    body = f"""<p class="satz"><b>{z['gesamt']}</b> calls, <b>{z['erreicht_q']} %</b> reached, <b>{z['interesse']}</b> interested ({z['interesse_q']} % of those reached). WhatsApp allowed: {z['whatsapp_ok']}, {z['whatsapp_gesendet']} of them sent.</p>
+<p class="mut">Results: {', '.join(f"{ERG_TEXT[k]} {v}" for k, v in z['ergebnisse'].items())}. Average call length {z['dauer_mittel_s']} s. Mode: {', '.join(f"{MODUS_TEXT.get(k, k)} {v}" for k, v in z['modus'].items()) or '-'}.</p>"""
+    body += tab(z["einwaende"], [("einwand", "Objection"), ("anzahl", "heard"), ("davon_nein", "of which No")], "Objections")
+    body += tab(z["stunden"], sp, "By hour (best time to reach people)")
+    body += tab(z["tage"], sp + [("whatsapp", "WhatsApp")], "By day")
+    body += tab(z["branchen"], sp, "By industry")
+    body += tab(z["orte"], sp, "By city")
     if z["nicht_erreicht_gruende"]:
-        body += "<h2>Nicht erreicht, Gründe</h2><p>" + ", ".join(f"{k}: {v}" for k, v in z["nicht_erreicht_gruende"].items()) + "</p>"
+        body += "<h2>Not reached, reasons</h2><p>" + ", ".join(f"{GRUND_TEXT.get(k, k)}: {v}" for k, v in z["nicht_erreicht_gruende"].items()) + "</p>"
     css = """body{background:#f7f4ec;color:#1a2230;font:16px/1.45 "Helvetica Neue",Helvetica,Arial,sans-serif;padding:18px;max-width:900px;margin:0 auto}
 h1,.satz b{font-family:"DIN Alternate","Bahnschrift","DIN Condensed","Arial Narrow",sans-serif}h1{font-size:24px;border-bottom:2px solid #1a2230;padding-bottom:8px}
 h2{font-size:14px;font-weight:400;color:#1d4f91;margin:26px 0 6px}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 td,th{border-bottom:1px solid rgba(26,34,48,.22);padding:6px 8px 6px 0;text-align:left}th{color:#5d6470;font-weight:400;font-size:14px}.mut{color:#5d6470}
 .satz{font-size:18px}.satz b{font-size:22px}a{color:#1d4f91}"""
-    return f'<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Auswertung</title><style>{css}</style></head><body><h1>Auswertung <a href="/" style="font:400 14px Helvetica,Arial,sans-serif">zur Liste</a></h1>{body}</body></html>'
+    return f'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Stats</title><style>{css}</style></head><body><h1>Stats <a href="/" style="font:400 14px Helvetica,Arial,sans-serif">back to the list</a></h1>{body}</body></html>'
 
 
 if __name__ == "__main__":

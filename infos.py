@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Kurzbeschreibung der Leads auf der Tagesliste, von ihrer eigenen Website (meta description).
+"""Short description of the leads on today's list, taken from their own website (meta description).
 
-Nur ein normaler GET auf die oeffentliche Startseite, ehrlicher User-Agent, keine Umgehung
-von Sperren. Blockt eine Seite, bleibt der Eintrag leer. Ergebnis in daten/lead-infos.json.
-Der Server ruft holen() im Hintergrund auf; abschalten mit "website_infos": false in
+Just a plain GET on the public home page with an honest User-Agent, no getting around
+blocks. If a site blocks, the entry stays empty. Result in daten/lead-infos.json.
+The server calls holen() in the background; turn it off with "website_infos": false in
 einstellungen.json.
 
-  python3 infos.py          # alle Leads der heutigen Liste nachholen
+  python3 infos.py          # fetch all leads on today's list
 """
 from __future__ import annotations
 
@@ -21,8 +21,9 @@ from datetime import datetime
 import eintragen
 
 CACHE = eintragen.DATEN / "lead-infos.json"
-UA = "Anrufe/1.0 (lokales Werkzeug, liest nur die Startseite)"
+UA = "Anrufe/1.0 (local tool, reads the home page only)"
 _sperre = threading.Lock()
+SPRACHE = str(eintragen.einstellungen().get("sprache") or "en-US")
 
 
 def laden() -> dict:
@@ -49,6 +50,7 @@ def _sauber(s: str, n: int) -> str:
     return s if len(s) <= n else s[: n - 1].rsplit(" ", 1)[0] + " …"
 
 
+# Placeholder pages (English and German wording)
 MUELL = re.compile(r"WordPress|domain (is|ist|may be)|zu verkaufen|for sale|coming soon|under construction|"
                    r"im Aufbau|Baustelle|parked|Hosting|outdated browser|upgrade your browser|veraltete[nr]? Browser", re.I)
 
@@ -57,12 +59,12 @@ def eins(lead: dict) -> dict:
     web = (lead.get("website") or "").strip()
     info = {"geholt_am": datetime.now().isoformat(timespec="seconds"), "beschreibung": ""}
     if not web:
-        info["fehler"] = "keine Website"
+        info["fehler"] = "no website"
         return info
     if not web.startswith("http"):
         web = "http://" + web
     try:
-        req = urllib.request.Request(web, headers={"User-Agent": UA, "Accept-Language": "de,en;q=0.8"})
+        req = urllib.request.Request(web, headers={"User-Agent": UA, "Accept-Language": SPRACHE + ",en;q=0.8"})
         with urllib.request.urlopen(req, timeout=8) as r:
             seite = r.read(600_000).decode("utf-8", "replace")
         info["beschreibung"] = _sauber(_meta(seite, "description", "og:description", "twitter:description"), 260)
@@ -73,15 +75,15 @@ def eins(lead: dict) -> dict:
                 if len(t) >= 60 and not re.search(r"cookie|datenschutz|javascript", t, re.I):
                     info["beschreibung"] = t
                     break
-    except Exception as ex:  # Seite tot, blockt oder zu langsam: dann eben ohne
+    except Exception as ex:  # site down, blocking or too slow: then without
         info["fehler"] = str(ex)[:120]
     if MUELL.search(info["beschreibung"]):
-        info.update(beschreibung="", fehler="Platzhalter-Seite")
+        info.update(beschreibung="", fehler="placeholder page")
     return info
 
 
 def holen(leads: list[dict]) -> int:
-    """Holt fehlende Infos parallel nach. Gibt die Zahl neuer Eintraege zurueck."""
+    """Fetches missing infos in parallel. Returns the number of new entries."""
     offen = [l for l in leads if l.get("id") and l["id"] not in laden()]
     if not offen:
         return 0
@@ -105,4 +107,4 @@ if __name__ == "__main__":
     n = holen(fuer_liste(l))
     c = laden()
     mit = sum(1 for e in fuer_liste(l) if c.get(e["id"], {}).get("beschreibung"))
-    print(f"{n} neu geholt, {mit} von {len(fuer_liste(l))} mit Beschreibung")
+    print(f"{n} fetched, {mit} of {len(fuer_liste(l))} with a description")

@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Leads aus einer CSV-Datei nach daten/leads.json uebernehmen.
+"""Import leads from a CSV file into daten/leads.json.
 
-Spalten (Kopfzeile): name,telefon,ort,branche,website,notiz
-Pflicht sind nur name und telefon. Trenner ; oder , (wird erkannt), UTF-8 mit oder ohne BOM.
+Columns (header row): name,telefon,ort,branche,website,notiz
+  (name, phone, city, industry, website, note; the header names stay German)
+Only name and telefon are required. Separator ; or , (detected), UTF-8 with or without BOM.
+Numbers without a +prefix get the "laendervorwahl" from einstellungen.json.
 
-Mehrfach aufrufen ist sicher: Leads werden ueber die Telefonnummer erkannt, bekannte
-bekommen nur Name/Ort/Branche/Website/Notiz aktualisiert, Anrufstatus bleibt.
+Safe to run again: leads are matched by phone number. Known leads only get
+name/city/industry/website/note updated, their call status stays.
 
     python3 leads_import.py [leads.csv]
 """
@@ -40,10 +42,10 @@ def importieren(pfad: str) -> dict:
         z = {k.strip().lower(): (v or "").strip() for k, v in z.items() if isinstance(k, str)}
         tel = tel_e164(z.get("telefon", ""))
         if not z.get("name") or not tel:
-            fehler.append(f"Zeile {nr}: name oder telefon fehlt/ungueltig")
+            fehler.append(f"Line {nr}: name or telefon missing/invalid")
             continue
-        daten = {k: z[k] for k in SPALTEN if k in z}  # nur Spalten, die in der Datei stehen
-        daten["telefon"] = z["telefon"]  # Schreibweise aus der Liste behalten (Anzeige), gewaehlt wird immer tel_e164
+        daten = {k: z[k] for k in SPALTEN if k in z}  # only columns present in the file
+        daten["telefon"] = z["telefon"]  # keep the list's formatting for display; dialing always uses tel_e164
         if tel in je_tel:
             je_tel[tel].update(daten)
             aktualisiert += 1
@@ -61,5 +63,5 @@ if __name__ == "__main__":
     e = importieren(sys.argv[1] if len(sys.argv) > 1 else "leads.csv")
     for f in e["fehler"]:
         print(f)
-    print(f"{e['neu']} neu, {e['aktualisiert']} aktualisiert, {len(e['fehler'])} uebersprungen. "
-          f"{e['gesamt']} Leads in {eintragen.LEADS}")
+    print(f"{e['neu']} new, {e['aktualisiert']} updated, {len(e['fehler'])} skipped. "
+          f"{e['gesamt']} leads in {eintragen.LEADS}")

@@ -1,6 +1,6 @@
-/* Anrufe: Telefonliste und Gesprächsnotiz auf Papier, für Handy (/) und Mac (/schreibtisch).
-   Vorbild sind der Gesprächsnotiz-Block und die getippte Telefonliste aus dem Büro:
-   blauer Vordruck, dunkle Tinte, Kästchen zum Ankreuzen, Textmarker. Nur Systemschriften. */
+/* Anrufe: phone list and call note on paper, for the phone (/) and the Mac (/schreibtisch).
+   Modeled on the office call-note pad and the typed phone list:
+   blue preprinted labels, dark ink, checkboxes, highlighter. System fonts only. */
 :root{
   --papier:#f7f4ec; --tisch:#e5e0d3; --feld:#fffdf8;
   --tinte:#1a2230; --blei:#5d6066; --linie:rgba(26,34,48,.2);
@@ -16,7 +16,7 @@ p{margin:0 0 10px}
 :focus-visible{outline:2px solid var(--druck);outline-offset:2px}
 [hidden]{display:none!important}
 
-/* Vordruck: die blauen Feldnamen des Formulars */
+/* Preprint: the blue field labels of the form */
 h2{font:400 14px/1.3 var(--text);color:var(--druck);margin:22px 0 6px}
 .mut{color:var(--blei)}
 .klein{font-size:14px}
@@ -25,12 +25,12 @@ h2{font:400 14px/1.3 var(--text);color:var(--druck);margin:22px 0 6px}
 .meld{color:var(--gruen);font-weight:600}
 .leer{color:var(--blei);padding:18px 0}
 
-/* Kopfzeile wie der Kopf eines Formulars: Titel links, Tag und Uhrzeit rechts, darunter ein Strich */
+/* Header like the top of a form: title left, day and time right, a rule below */
 .kopf{display:flex;justify-content:space-between;align-items:baseline;gap:16px;border-bottom:2px solid var(--tinte)}
 .kopf b{font:700 22px var(--din)}
 .zeit,.tel-nr,.nr,#timer{font-variant-numeric:tabular-nums}
 
-/* Knöpfe: einer je Schritt ist gefüllt, die anderen sind Umriss oder nur Text */
+/* Buttons: one per step is filled, the others are outline or text only */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:50px;padding:10px 20px;border:1.5px solid var(--tinte);border-radius:3px;background:transparent;color:var(--tinte);font:700 19px/1.2 var(--din);text-decoration:none;cursor:pointer;transition:transform .08s ease-out}
 .btn:active{transform:scale(.97)}
 .btn:disabled{opacity:.5}
@@ -41,44 +41,44 @@ h2{font:400 14px/1.3 var(--text);color:var(--druck);margin:22px 0 6px}
 .paar{display:flex;gap:10px;margin-top:10px}
 .paar .btn{flex:1;padding:10px 12px}
 
-/* Ergebnis: kleines Farbfeld wie ein Reiter am Karteikasten */
+/* Result: small color patch like a tab in a card file */
 .erg{display:inline-block;width:12px;height:12px;flex:none;background:var(--grau);margin-right:8px}
 .erg.interesse{background:var(--gruen)}.erg.nein{background:var(--rot)}.erg.spaeter{background:var(--gelb)}
 .ausgang{display:grid;gap:8px}
 .ausgang .btn{justify-content:flex-start;min-height:58px;gap:4px}
 .ausgang small{margin-left:auto;font:400 14px var(--text);color:var(--blei)}
 
-/* Kästchen zum Ankreuzen (Auswahl im Formular) */
+/* Checkboxes (choices in the form) */
 .chips{display:flex;flex-wrap:wrap;gap:0 22px}
 .chip{display:inline-flex;align-items:center;gap:9px;min-height:42px;cursor:pointer;user-select:none}
 .chip::before,.box{content:"";display:inline-block;width:18px;height:18px;flex:none;border:1.5px solid var(--tinte);border-radius:2px}
 .chip.an::before,.an>.kt .box{background:var(--tinte);box-shadow:inset 0 0 0 3px var(--papier)}
 .chip.an{font-weight:600}
 
-/* Schreibfelder: Linie zum Draufschreiben, das Diktat als Kasten */
+/* Text fields: a line to write on, the dictation as a box */
 input[type=text],input[type=tel],input[type=date]{width:100%;border:0;border-bottom:1.5px solid var(--tinte);border-radius:0;background:transparent;color:var(--tinte);font:17px var(--text);padding:8px 0;outline:none;-webkit-appearance:none}
 textarea{width:100%;min-height:130px;border:1.5px solid var(--tinte);border-radius:2px;background:var(--feld);color:var(--tinte);font:17px/1.5 var(--text);padding:10px 12px;outline:none;display:block}
 input:focus,textarea:focus{border-color:var(--druck);background:var(--feld)}
 
-/* Diktat und Aufnahme */
+/* Dictation and recording */
 .punkt{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--rot);margin-right:4px}
 .pegel{height:4px;background:var(--linie);margin:14px 0}
 .pegel i{display:block;height:100%;width:0;background:var(--tinte);transition:width .15s ease-out}
 .tx{font-size:20px;line-height:1.45;white-space:pre-wrap;min-height:58px}
 .ansage{font-size:22px;line-height:1.4;margin:4px 0 8px}
 
-/* Aufklappen */
+/* Expanders */
 summary{cursor:pointer;color:var(--druck);padding:10px 0;font-size:15px}
 details>h2:first-of-type{margin-top:6px}
 
-/* Telefonliste: nummerierte Zeilen auf Linien */
+/* Phone list: numbered rows on lines */
 .z{display:flex;align-items:baseline;gap:12px;padding:10px 0;border-bottom:1px solid var(--linie)}
 .z .nr{width:22px;flex:none;color:var(--blei);text-align:right}
 .z .zm{flex:1;min-width:0}
 .zn{font:700 18px/1.25 var(--din)}
 .tel-nr{font:700 18px var(--din);white-space:nowrap}
 
-/* ---------------- Handy ---------------- */
+/* ---------------- Phone ---------------- */
 body.handy{max-width:520px;margin:0 auto;padding:0 18px calc(40px + env(safe-area-inset-bottom))}
 body.handy .kopf{padding:calc(14px + env(safe-area-inset-top)) 0 8px;margin-bottom:14px}
 body.handy .notizen{margin-top:8px;line-height:1.5}
@@ -102,7 +102,7 @@ body.mac .kopf .zeit{font:700 18px var(--din)}
 body.mac main{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:24px 32px;align-items:start;padding:24px 32px 40px;max-width:1500px}
 body.mac .meld{grid-column:1/-1;margin:0}
 body.mac .links{display:grid;gap:24px}
-/* Ein Blatt Papier auf dem Tisch: kein Rahmen, kein Schatten, nur die hellere Fläche */
+/* A sheet of paper on the desk: no border, no shadow, just the lighter surface */
 body.mac .blatt{background:var(--papier);padding:26px 32px 28px}
 body.mac .blatt>h2:first-child,body.mac .kopfz h2{margin-top:0}
 body.mac .kopfz{display:flex;justify-content:space-between;align-items:baseline;gap:16px}
@@ -126,7 +126,7 @@ body.mac .leitfaden .sz{font-size:18px;line-height:1.4}
 body.mac .leitfaden .tp{font-size:14px;margin-top:4px}
 body.mac .ziel{margin:18px 0 4px;font-size:15px}
 body.mac .z .zb{flex:1}
-/* Einwände: eine Zeile je Einwand, die Antwort erst beim Antippen */
+/* Objections: one row each, the answer only on tap */
 body.mac .karte{border-bottom:1px solid var(--linie)}
 body.mac .kt{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;padding:10px 0;color:var(--tinte);font:700 18px/1.25 var(--din);text-align:left;cursor:pointer}
 body.mac .ka{font-size:19px;line-height:1.45;padding:0 0 10px}

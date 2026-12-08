@@ -1,1 +1,1 @@
-Lies AGENTS.md. Dort steht alles, was du fuer dieses Projekt brauchst.
+Read AGENTS.md. It has everything you need for this project.

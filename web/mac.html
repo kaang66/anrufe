@@ -1,18 +1,18 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Anrufe · Schreibtisch</title>
+<title>Anrufe · Desk</title>
 <link rel="stylesheet" href="/web/stil.css">
 </head>
 <body class="mac" data-mode="mac">
 <header class="kopf">
   <div><b>Anrufe</b><span class="mut" id="datum"></span></div>
   <div class="rechts">
-    <span id="st-mikro" hidden><span class="punkt"></span> Mikro läuft</span>
+    <span id="st-mikro" hidden><span class="punkt"></span> Mic on</span>
     <span id="stats"></span>
-    <a href="/auswertung">Auswertung</a>
+    <a href="/auswertung">Stats</a>
     <span class="zeit" id="zeit"></span>
   </div>
 </header>
@@ -23,10 +23,10 @@
     <section class="blatt" id="naechste"></section>
   </div>
   <aside class="blatt einwaende">
-    <h2>Einwand gehört? Antippen zeigt die Antwort</h2>
+    <h2>Heard an objection? Tap it for the answer</h2>
     <div id="karten"></div>
   </aside>
-  <footer class="fuss"><img src="/qr.svg" alt="QR-Code zur Handy-Seite" onerror="this.remove()"><p>Handy im selben WLAN: <span id="url"></span><br>In Safari öffnen und „Zum Home-Bildschirm“ wählen. Diktiert wird über das Mikro am Mac.</p></footer>
+  <footer class="fuss"><img src="/qr.svg" alt="QR code for the phone page" onerror="this.remove()"><p>Phone on the same Wi-Fi: <span id="url"></span><br>Open it in Safari and choose “Add to Home Screen”. Dictation uses the Mac’s mic.</p></footer>
 </main>
 <script src="/web/app.js"></script>
 </body>

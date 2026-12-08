@@ -1,11 +1,9 @@
 name,telefon,ort,branche,website,notiz
-Bäckerei Muster,030 23125001,Musterstadt,Bäckerei,https://baeckerei-muster.example,Inhaberin: Frau Beispiel
-Friseursalon Beispielschnitt,+49 30 23125002,Musterstadt,Friseur,,
-Autowerkstatt Mustermann,030 23125003,Beispielhausen,Werkstatt,https://werkstatt-mustermann.example,Termine bisher nur telefonisch
-Physiopraxis Musterweg,030 23125004,Musterstadt,Praxis,,
-Blumenladen Beispiel,+49 30 23125005,Beispielhausen,Einzelhandel,,
-Fahrradladen Muster & Söhne,030 23125006,Musterstadt,Werkstatt,https://fahrrad-muster.example,
-Kosmetikstudio Musterfrau,030 23125007,Beispielhausen,Kosmetik,,Mo geschlossen
-Schneiderei Beispielnaht,+49 30 23125008,Musterstadt,Handwerk,,
-Hundesalon Musterpfote,030 23125009,Beispielhausen,Tierpflege,,
-Nagelstudio Beispiel,030 23125010,Musterstadt,Kosmetik,,
+Maple Street Bakery,(212) 555-0101,Springfield,Bakery,https://maple-bakery.example.com,Owner: Ms. Rivera
+Sharp Edge Barbershop,(212) 555-0112,Springfield,Barber,,
+Brightside Dental,(212) 555-0123,Riverton,Dental office,https://brightside-dental.example.com,Front desk books by phone only
+Northside Auto Repair,(212) 555-0134,Riverton,Auto repair,,
+Willow Yoga Studio,(212) 555-0145,Springfield,Fitness,https://willow-yoga.example.com,
+Paws & Claws Grooming,(212) 555-0156,Riverton,Pet grooming,,Closed Mondays
+Glow Nail Bar,(212) 555-0167,Springfield,Beauty,,
+Fix-It Bike Shop,(212) 555-0178,Riverton,Repair shop,https://fixit-bikes.example.com,

@@ -1,7 +1,7 @@
-// Anrufe.app: Mac-Fenster fuer das Anrufsystem.
-// Startet den lokalen Server (server.py) mit, zeigt /schreibtisch in einem WebView,
-// haelt die Mikrofon-Freigabe (fuer ./hoeren, das als Kindprozess laeuft) und zeigt
-// den QR-Code fuers Handy. Bauen: ./bauen.sh  (swiftc, kein Xcode-Projekt noetig)
+// Anrufe.app: Mac window for Anrufe.
+// Starts the local server (server.py), shows /schreibtisch in a WebView,
+// holds the microphone permission (for ./hoeren, which runs as a child process) and shows
+// the QR code for the phone. Build: ./bauen.sh  (swiftc, no Xcode project needed)
 
 import SwiftUI
 import WebKit
@@ -9,7 +9,7 @@ import AVFoundation
 import CoreImage
 import CoreImage.CIFilterBuiltins
 
-// Repo-Ordner: schreibt bauen.sh beim Bauen als "AnrufeOrdner" in die Info.plist des Buendels
+// Repo folder: bauen.sh writes it as "AnrufeOrdner" into the bundle's Info.plist at build time
 let ANRUFE_ORDNER = Bundle.main.object(forInfoDictionaryKey: "AnrufeOrdner") as? String ?? ""
 let PORT: Int = {
     for f in ["einstellungen.json", "einstellungen.beispiel.json"] {
@@ -22,11 +22,11 @@ let PORT: Int = {
 }()
 let BASIS = "http://127.0.0.1:\(PORT)"
 
-// ------------------------------------------------------------------ Modell
+// ------------------------------------------------------------------ Model
 final class Modell: ObservableObject {
     @Published var bereit = false
     @Published var fehler: String? = nil
-    @Published var mikro = "wird gefragt"
+    @Published var mikro = "asking"
     @Published var seite = "schreibtisch"   // schreibtisch | auswertung
     @Published var urlHandy = ""
     @Published var neuladen = 0
@@ -36,7 +36,7 @@ final class Modell: ObservableObject {
 
     func start() {
         AVCaptureDevice.requestAccess(for: .audio) { ok in
-            DispatchQueue.main.async { self.mikro = ok ? "erlaubt" : "verweigert" }
+            DispatchQueue.main.async { self.mikro = ok ? "allowed" : "denied" }
         }
         gesund { laeuft in
             if laeuft { self.fertig() } else { self.starteServer() }
@@ -55,7 +55,7 @@ final class Modell: ObservableObject {
     private func starteServer() {
         let fm = FileManager.default
         guard fm.fileExists(atPath: ANRUFE_ORDNER + "/server.py") else {
-            fehler = "Ordner nicht gefunden:\n\(ANRUFE_ORDNER)\nNach dem Verschieben des Ordners app/bauen.sh neu ausfuehren."
+            fehler = "Folder not found:\n\(ANRUFE_ORDNER)\nIf you moved the folder, run app/bauen.sh again."
             return
         }
         let py = fm.fileExists(atPath: "/opt/homebrew/bin/python3") ? "/opt/homebrew/bin/python3" : "/usr/bin/python3"
@@ -78,7 +78,7 @@ final class Modell: ObservableObject {
         do {
             try p.run()
         } catch {
-            fehler = "Server startet nicht: \(error.localizedDescription)"
+            fehler = "Server does not start: \(error.localizedDescription)"
             return
         }
         server = p
@@ -91,10 +91,10 @@ final class Modell: ObservableObject {
         gesund { ok in
             if ok { self.fertig(); return }
             if let s = self.server, !s.isRunning {
-                self.fehler = "Server ist sofort beendet. Siehe daten/anrufe-app.log"
+                self.fehler = "Server quit right away. See daten/anrufe-app.log"
                 return
             }
-            if self.versuche > 240 { self.fehler = "Server antwortet nicht auf Port \(PORT).\nFalls macOS nach Zugriff auf den Ordner oder das Mikrofon gefragt hat: erlauben und Anrufe neu starten."; return }
+            if self.versuche > 240 { self.fehler = "Server does not answer on port \(PORT).\nIf macOS asked for access to the folder or the microphone: allow it and restart Anrufe."; return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.warte() }
         }
     }
@@ -157,7 +157,7 @@ struct Web: NSViewRepresentable {
         var neuladen = 0
         func webView(_ w: WKWebView, decidePolicyFor a: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
             if let u = a.request.url, let h = u.host, h != "127.0.0.1", h != "localhost" {
-                NSWorkspace.shared.open(u)   // fremde Links (Website des Betriebs) im Browser
+                NSWorkspace.shared.open(u)   // outside links (the business website) open in the browser
                 decisionHandler(.cancel)
                 return
             }
@@ -166,7 +166,7 @@ struct Web: NSViewRepresentable {
     }
 }
 
-// ------------------------------------------------------------------ Ansichten
+// ------------------------------------------------------------------ Views
 struct Inhalt: View {
     @EnvironmentObject var m: Modell
     @State private var zeigeQR = false
@@ -177,7 +177,7 @@ struct Inhalt: View {
             if let f = m.fehler {
                 VStack(spacing: 12) {
                     Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 40)).foregroundStyle(.yellow)
-                    Text("Anrufe kann nicht starten").font(.title2.bold())
+                    Text("Anrufe cannot start").font(.title2.bold())
                     Text(f).multilineTextAlignment(.center).foregroundStyle(.secondary)
                 }.padding(40)
             } else if m.bereit {
@@ -185,37 +185,37 @@ struct Inhalt: View {
             } else {
                 VStack(spacing: 14) {
                     ProgressView().controlSize(.large)
-                    Text("Server startet …").foregroundStyle(.secondary)
-                    Text("Fragt macOS nach Zugriff auf den Ordner oder das Mikrofon: erlauben. Das kommt nur beim ersten Mal.").font(.caption).foregroundStyle(.tertiary).multilineTextAlignment(.center).frame(maxWidth: 360)
+                    Text("Starting server …").foregroundStyle(.secondary)
+                    Text("If macOS asks for access to the folder or the microphone: allow it. This only happens the first time.").font(.caption).foregroundStyle(.tertiary).multilineTextAlignment(.center).frame(maxWidth: 360)
                 }
             }
         }
         .toolbar {
             ToolbarItemGroup(placement: .navigation) {
                 Picker("", selection: $m.seite) {
-                    Text("Schreibtisch").tag("schreibtisch")
-                    Text("Auswertung").tag("auswertung")
+                    Text("Desk").tag("schreibtisch")
+                    Text("Stats").tag("auswertung")
                 }.pickerStyle(.segmented).frame(width: 220)
             }
             ToolbarItemGroup(placement: .primaryAction) {
                 HStack(spacing: 6) {
                     Circle().fill(m.bereit ? Color.green : Color.gray).frame(width: 8, height: 8)
-                    Text(m.bereit ? "Server läuft" : "startet").font(.caption).foregroundStyle(.secondary)
-                    Circle().fill(m.mikro == "erlaubt" ? Color.green : (m.mikro == "verweigert" ? Color.red : Color.gray)).frame(width: 8, height: 8).padding(.leading, 8)
-                    Text("Mikro " + m.mikro).font(.caption).foregroundStyle(.secondary)
+                    Text(m.bereit ? "Server running" : "starting").font(.caption).foregroundStyle(.secondary)
+                    Circle().fill(m.mikro == "allowed" ? Color.green : (m.mikro == "denied" ? Color.red : Color.gray)).frame(width: 8, height: 8).padding(.leading, 8)
+                    Text("Mic " + m.mikro).font(.caption).foregroundStyle(.secondary)
                 }
-                Button { m.neuladen += 1 } label: { Label("Neu laden", systemImage: "arrow.clockwise") }
-                Button { zeigeQR.toggle() } label: { Label("Handy", systemImage: "iphone") }
+                Button { m.neuladen += 1 } label: { Label("Reload", systemImage: "arrow.clockwise") }
+                Button { zeigeQR.toggle() } label: { Label("Phone", systemImage: "iphone") }
                     .popover(isPresented: $zeigeQR, arrowEdge: .bottom) {
                         VStack(spacing: 10) {
-                            Text("Auf dem iPhone öffnen").font(.headline)
+                            Text("Open on your phone").font(.headline)
                             if !m.urlHandy.isEmpty, let img = m.qr(m.urlHandy) {
                                 Image(nsImage: img).interpolation(.none).resizable().frame(width: 220, height: 220)
                                     .background(Color.white).cornerRadius(8)
                             }
-                            Text(m.urlHandy.isEmpty ? "Adresse wird geladen …" : m.urlHandy).font(.system(.body, design: .monospaced)).textSelection(.enabled)
-                            Text("Gleiches WLAN. In Safari öffnen, dann „Zum Home-Bildschirm“.").font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                            Button("Adresse kopieren") {
+                            Text(m.urlHandy.isEmpty ? "Loading address …" : m.urlHandy).font(.system(.body, design: .monospaced)).textSelection(.enabled)
+                            Text("Same Wi-Fi. Open in Safari, then “Add to Home Screen”.").font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                            Button("Copy address") {
                                 NSPasteboard.general.clearContents()
                                 NSPasteboard.general.setString(m.urlHandy, forType: .string)
                             }

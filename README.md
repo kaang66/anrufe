@@ -6,9 +6,9 @@ A small tool for cold calling. Your phone shows today's list and dials with one 
 the Mac shows your call script and answers to objections. After you hang up, you say into the
 Mac's microphone what happened; the dictation is transcribed on the Mac and saved to the lead.
 
-<!-- VIDEO-EN -->
+https://github.com/user-attachments/assets/0f91ad23-8b93-427d-84d0-9512f7055d9a
 
-*Explainer video. The narrator voice is AI-generated.*
+*Explainer video, 38 seconds. The narrator voice is AI-generated.*
 
 <img src="docs/schreibtisch.png" alt="Desk view on the Mac: next call, objection cards, list" width="68%"> <img src="docs/handy.png" alt="Call list on the phone" width="24%">
 

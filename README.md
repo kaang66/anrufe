@@ -5,9 +5,9 @@ mit einem Tipp an, der Mac zeigt dabei Leitfaden und Antworten auf Einwände. Na
 sprichst du ins Mac-Mikrofon, was war; das Diktat wird auf dem Mac mitgeschrieben und zum Lead
 gespeichert.
 
-[<img src="docs/video-vorschau.jpg" alt="Erklärvideo, 30 Sekunden" width="100%">](https://github.com/kaang66/anrufe/raw/main/docs/anrufe.mp4)
+https://github.com/user-attachments/assets/520c11c0-ba36-42e6-8264-3cf83f801a71
 
-[Erklärvideo ansehen (30 s)](https://github.com/kaang66/anrufe/raw/main/docs/anrufe.mp4)
+*Erklärvideo, 38 Sekunden. Die Sprecherstimme ist KI-generiert.*
 
 <img src="docs/schreibtisch.png" alt="Schreibtisch am Mac: nächster Anruf, Einwand-Karten, Liste" width="68%"> <img src="docs/handy.png" alt="Anrufliste auf dem Handy" width="24%">
 

@@ -1,0 +1,41 @@
+{
+  "produkt": "Musterplan, ein ausgedachter Online-Terminkalender für kleine Betriebe: Kunden buchen selbst, der Betrieb bekommt weniger Anrufe und weniger vergessene Termine.",
+  "ziel": "Ziel: ein kurzer Vorführtermin von 15 Minuten. Langsam sprechen, nach jeder Frage schweigen.",
+  "leitfaden": [
+    {
+      "schritt": "Begrüßung",
+      "satz": "Guten Tag, {name} von {firma}. Spreche ich mit der Inhaberin oder dem Inhaber?",
+      "tipp": "Steht ein Name in der Notiz, direkt danach fragen."
+    },
+    {
+      "schritt": "Ehrlich sein",
+      "satz": "Ich sage es gleich offen: Das ist ein Akquise-Anruf. Darf ich Ihnen in dreißig Sekunden sagen, worum es geht?",
+      "tipp": "Kurz Pause lassen. Ein Nein ist in Ordnung."
+    },
+    {
+      "schritt": "Was wir machen",
+      "satz": "Mit Musterplan buchen Ihre Kunden Termine selbst online, und Sie bekommen weniger Anrufe während der Arbeit."
+    },
+    {
+      "schritt": "Die Frage",
+      "satz": "Wie nehmen Sie im Moment Termine an, eher per Telefon oder schon online?",
+      "tipp": "Jetzt zuhören, nicht unterbrechen."
+    },
+    {
+      "schritt": "Nächster Schritt",
+      "satz": "Darf ich Ihnen das in 15 Minuten kurz zeigen, passt Ihnen eher Dienstag oder Donnerstag?",
+      "tipp": "Zwei Termine anbieten, dann schweigen."
+    }
+  ],
+  "ansage": "Bevor wir weitersprechen: Ich würde unser Gespräch gern aufzeichnen und für meine Notizen mitschreiben lassen. Das Transkript kann mit einem KI-Dienst zusammengefasst werden. Ist das für Sie in Ordnung?",
+  "ansage_hinweis": "Erst auf JA ERHALTEN tippen, wenn ein klares Ja kam. Ohne Ja läuft der Anruf ohne Aufnahme weiter, Diktat danach wie gewohnt.",
+  "diktat_tipp": "Wer war dran, was wollte er, was war der Einwand, was ist der nächste Schritt.",
+  "whatsapp_frage": "Darf ich Ihnen die Infos per WhatsApp schicken? Auf welche Nummer?",
+  "whatsapp_umfang": "Infos zu Musterplan und eine Nachfrage dazu. Kein Newsletter.",
+  "whatsapp_regeln": "kurz, höflich per Sie, ganze Sätze, Bezug zum Telefonat im ersten Satz, keine Emojis, keine Preise, höchstens 5 Sätze, Abschluss mit einer Frage nach dem nächsten Schritt.",
+  "whatsapp_vorlage_hinweis": "Vorlage ohne KI-Entwurf. Vor dem Senden lesen und anpassen.",
+  "stille_sekunden": 4,
+  "diktat_max_sekunden": 120,
+  "gespraech_max_sekunden": 900,
+  "anzahl_neu": 40
+}

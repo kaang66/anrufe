@@ -1,0 +1,10 @@
+{
+  "name": "Max Mustermann",
+  "firma": "Musterfirma",
+  "port": 8791,
+  "ki_befehl": [],
+  "website_infos": true,
+  "mikro_geraet": "",
+  "zeiten_hinweis": "Gute Zeiten für Anrufe bei Betrieben: vormittags 9 bis 11:30 Uhr und nachmittags 14 bis 17 Uhr.",
+  "whatsapp_vorlage": "{gruss}, hier ist {name} von {firma}, wie eben am Telefon besprochen.\n\nMit Musterplan buchen Ihre Kunden Termine selbst online. Wann passt Ihnen eine kurze Vorführung von 15 Minuten?"
+}

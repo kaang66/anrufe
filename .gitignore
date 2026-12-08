@@ -1,0 +1,7 @@
+daten/
+einstellungen.json
+/leads.csv
+app/build/
+hoeren
+__pycache__/
+.DS_Store

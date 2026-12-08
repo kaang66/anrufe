@@ -1,0 +1,59 @@
+[
+  {
+    "id": "preis",
+    "titel": "Was kostet das?",
+    "antwort": "Das hängt davon ab, wie viele Termine Sie im Monat haben. Am besten zeige ich es Ihnen kurz, dann kann ich Ihnen ein passendes Angebot machen. Passt Ihnen Dienstag oder Donnerstag?",
+    "hinweis": "Keine Zahl am Telefon. Größe des Betriebs ins Diktat."
+  },
+  {
+    "id": "keine_zeit",
+    "titel": "Keine Zeit gerade",
+    "antwort": "Dann halte ich es ganz kurz. Wann passt es Ihnen besser, heute Nachmittag oder morgen Vormittag?",
+    "hinweis": "Zwei Zeiten anbieten. Ergebnis: Später, Wiedervorlage setzen."
+  },
+  {
+    "id": "chef",
+    "titel": "Chef ist nicht da",
+    "antwort": "Kein Problem. Wann erreiche ich die Chefin oder den Chef am besten? Und wie ist der Name, damit ich direkt nachfragen kann?",
+    "hinweis": "Später, Name als Ansprechpartner, Wiedervorlage setzen."
+  },
+  {
+    "id": "schicken",
+    "titel": "Schicken Sie mir was",
+    "antwort": "Gern. Darf ich Ihnen die Infos per WhatsApp schicken? Auf welche Nummer? Und mit wem spreche ich?",
+    "hinweis": "Am Handy: WhatsApp ok, Name und Nummer eintragen."
+  },
+  {
+    "id": "kein_interesse",
+    "titel": "Kein Interesse",
+    "antwort": "Verstehe. Darf ich nur kurz fragen: Passt das Thema grundsätzlich nicht, oder ist gerade einfach ein schlechter Zeitpunkt?",
+    "hinweis": "Eine Frage, dann freundlich verabschieden."
+  },
+  {
+    "id": "haben_schon",
+    "titel": "Haben wir schon",
+    "antwort": "Gut, dann kennen Sie das Prinzip schon. Was gefällt Ihnen an Ihrer jetzigen Lösung, und was nervt?",
+    "hinweis": "Zuhören. Kommt ein Ärgernis, ist das der Einstieg."
+  },
+  {
+    "id": "kunden_wollen_anrufen",
+    "titel": "Unsere Kunden rufen lieber an",
+    "antwort": "Das bleibt auch möglich. Viele buchen aber abends, wenn Sie längst geschlossen haben. Die kriegen Sie damit zusätzlich."
+  },
+  {
+    "id": "zu_kompliziert",
+    "titel": "Ist mir zu kompliziert",
+    "antwort": "Verständlich. Deshalb richten wir es mit Ihnen zusammen ein, das dauert etwa eine halbe Stunde. Danach müssen Sie nur noch reinschauen."
+  },
+  {
+    "id": "woher_nummer",
+    "titel": "Woher haben Sie die Nummer?",
+    "antwort": "Die steht öffentlich bei Ihrem Betrieb im Internet. Ich rufe lieber direkt an, das ist persönlicher als eine Mail."
+  },
+  {
+    "id": "nicht_mehr_anrufen",
+    "titel": "Rufen Sie nicht mehr an",
+    "antwort": "Selbstverständlich, ich trage Sie aus. Entschuldigen Sie die Störung.",
+    "hinweis": "Nein und bei WhatsApp: Will keine Nachrichten. Dann kommt der Lead nie wieder auf die Liste."
+  }
+]
